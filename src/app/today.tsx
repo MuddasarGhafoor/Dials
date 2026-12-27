@@ -7,11 +7,12 @@ import { LevelPicker } from "@/components/level-picker"
 import { RestingDial } from "@/components/resting-dial"
 import { Button } from "@/components/ui/button"
 import { range } from "@/lib/game"
+import { openPlay } from "@/lib/native"
 import { streak, today } from "@/lib/plan"
 import { best, clock, plural } from "@/lib/stats"
 import { timeText } from "@/lib/words"
 
-export function Today({ rounds, settings, now, change, play }: PageProps) {
+export function Today({ rounds, settings, now, change }: PageProps) {
   const { level } = settings
   const day = today(rounds, settings, now)
   const inARow = streak(rounds, settings, now)
@@ -36,7 +37,7 @@ export function Today({ rounds, settings, now, change, play }: PageProps) {
             <RestingDial key={level} level={level} className="w-[min(100cqw,100cqh)]">
               <div className="grid justify-items-center gap-2.5">
                 <span className="font-medium">{range(level)}</span>
-                <Button onClick={() => play(level)} className="h-9 rounded-full px-5 text-[15px] font-semibold">
+                <Button onClick={() => void openPlay()} className="h-9 rounded-full px-5 text-[15px] font-semibold">
                   <PlayIcon className="fill-current" />
                   Play
                 </Button>

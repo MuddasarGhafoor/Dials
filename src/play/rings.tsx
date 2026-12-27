@@ -1,6 +1,5 @@
-import { RotateCcw, X } from "lucide-react"
+import { ChartColumn, RotateCcw } from "lucide-react"
 import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react"
-import { WindowButtons } from "@/app/window-buttons"
 import { Button } from "@/components/ui/button"
 import { Dial } from "@/lib/dial"
 import {
@@ -17,7 +16,7 @@ import {
   scatter,
   TIME_LIMIT,
 } from "@/lib/game"
-import { saveRound } from "@/lib/native"
+import { onChange, saveRound } from "@/lib/native"
 import type { Settings } from "@/lib/plan"
 import { best, clock, isBetter, plural } from "@/lib/stats"
 import { onThemeChange } from "@/lib/theme"
@@ -62,10 +61,10 @@ interface Props {
   goal: number
   rounds: Round[]
   change: (part: Partial<Settings>) => void
-  close: () => void
+  openReport: () => void
 }
 
-export function Play({ level, goal, rounds, change, close }: Props) {
+export function Rings({ level, goal, rounds, change, openReport }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const dial = useRef<Dial>(null)
   const game = useRef<Game>(null as never)
@@ -177,11 +176,11 @@ export function Play({ level, goal, rounds, change, close }: Props) {
     }
   }, [])
 
+  // Asked for another round while the last result is still on screen.
   useEffect(() => {
-    const leave = (event: KeyboardEvent) => event.key === "Escape" && close()
-    addEventListener("keydown", leave)
-    return () => removeEventListener("keydown", leave)
-  }, [close])
+    if (phase !== "ended") return
+    return onChange("play-asked", () => start(level))
+  }, [phase, level, start])
 
   const choose = (event: PointerEvent) => {
     const state = game.current
@@ -226,17 +225,7 @@ export function Play({ level, goal, rounds, change, close }: Props) {
   }
 
   return (
-    <div data-drag className="relative grid flex-1 animate-in place-items-center p-6 duration-300 fade-in-0 [container-type:size]">
-      <WindowButtons className="absolute top-5 left-5 p-1.5" />
-      <Button
-        variant="secondary"
-        onClick={close}
-        className="absolute top-4 right-4 size-9 rounded-full"
-        aria-label={phase === "ended" ? "Done" : "Stop"}
-      >
-        <X />
-      </Button>
-
+    <div className="absolute inset-0 grid animate-in place-items-center p-5 duration-300 fade-in-0 [container-type:size]">
       <div className="relative aspect-square w-[min(100cqw,100cqh)]">
         <canvas ref={canvas} aria-label="Rings with numbers" onPointerDown={choose} className="absolute inset-0 size-full rounded-full" />
         <div className="pointer-events-none absolute inset-[22%] grid place-items-center text-center">
@@ -260,7 +249,7 @@ export function Play({ level, goal, rounds, change, close }: Props) {
                 {outcome.round.cleared ? clock(outcome.round.ms) : `${outcome.round.found} of ${outcome.round.level}`}
               </span>
               <span className="text-muted-foreground">
-                {!outcome.round.cleared && `You were looking for ${outcome.round.found + 1}. `}
+                {!outcome.round.cleared && <span className="block">You were looking for {outcome.round.found + 1}.</span>}
                 {outcome.round.mistakes ? `${plural(outcome.round.mistakes, "wrong click")}.` : "No wrong clicks."}
               </span>
               {problem && <span className="font-medium text-destructive">{problem}</span>}
@@ -268,16 +257,21 @@ export function Play({ level, goal, rounds, change, close }: Props) {
                 <Button
                   variant={harder ? "secondary" : "default"}
                   onClick={() => again(outcome.round.level as Level)}
-                  className="h-9 rounded-full px-4 font-semibold"
+                  className={`h-9 rounded-full font-semibold ${harder ? "w-9" : "px-4"}`}
+                  title={harder && "Play again"}
+                  aria-label="Play again"
                 >
                   <RotateCcw />
-                  Play again
+                  {!harder && "Play again"}
                 </Button>
                 {harder && (
                   <Button onClick={() => again(harder)} className="h-9 rounded-full px-4 font-semibold">
                     Try {range(harder)}
                   </Button>
                 )}
+                <Button variant="secondary" onClick={openReport} className="size-9 rounded-full" title="Open Dials" aria-label="Open Dials">
+                  <ChartColumn />
+                </Button>
               </div>
             </div>
           )}

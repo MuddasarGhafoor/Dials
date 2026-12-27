@@ -27,9 +27,19 @@ export const setToday = (playing: boolean) => invoke<void>("set_today", { playin
 export const widgetHidden = () => invoke<boolean>("widget_hidden")
 export const setWidgetHidden = (hidden: boolean) => invoke<void>("set_widget_hidden", { hidden })
 export const rememberPlace = () => invoke<void>("remember_place")
-export const inSight = () => invoke<boolean>("in_sight")
 
 export const openApp = () => invoke<void>("open_app")
+/** Opens the game window, or starts the next round when it already shows a result. */
+export const openPlay = () => invoke<void>("open_play")
+export const showPlay = (side: number) => invoke<void>("show_play", { side })
+
+/** Shows the reminder on the taskbar once. */
+export const remind = () => invoke<void>("remind")
+/** Puts the reminder's window part of the way across the taskbar. */
+export const peek = (spot: number, risen: boolean) => invoke<void>("peek", { spot, risen })
+/** Whether someone is here, busy with a round or something in full screen, or away. */
+export const attention = () => invoke<"here" | "busy" | "away">("attention")
+
 export const setLarge = (large: boolean) => invoke<void>("set_large", { large })
 export const quit = () => invoke<void>("quit")
 
@@ -42,7 +52,7 @@ export const setStartWithWindows = (on: boolean) => invoke<void>("set_start_with
 export const saveReport = (name: string) => invoke<string>("save_report", { name })
 export const showReport = () => invoke<void>("show_report")
 
-type Change = "rounds-changed" | "settings-changed" | "widget-changed" | "wallpaper-changed"
+type Change = "rounds-changed" | "settings-changed" | "widget-changed" | "wallpaper-changed" | "play-asked"
 
 /** Runs something on every change, until the returned function is called. */
 export function onChange(change: Change, run: () => void): () => void {
@@ -59,6 +69,9 @@ export function onPosition(run: (position: { x: number; y: number }) => void): (
 }
 
 export const startDragging = () => getCurrentWindow().startDragging()
-export const showWindow = () => getCurrentWindow().show()
-export const hideWindow = () => getCurrentWindow().hide()
+export const showWindow = async () => {
+  await getCurrentWindow().show()
+  await getCurrentWindow().setFocus()
+}
+export const minimizeWindow = () => getCurrentWindow().minimize()
 export const closeWindow = () => getCurrentWindow().close()

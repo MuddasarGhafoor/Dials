@@ -2,6 +2,7 @@
 
 mod pdf;
 mod placement;
+mod reminder;
 mod storage;
 mod wallpaper;
 
@@ -18,12 +19,18 @@ use std::{
 use storage::{Place, Round};
 use tauri::{
     ipc::Response, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    Wry,
 };
 use tauri_plugin_autostart::ManagerExt;
 use wallpaper::Wallpaper;
+use windows::{core::HSTRING, Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID};
 
 /// Windows passes this when it starts Dials by itself.
 const AUTOSTART: &str = "--autostart";
+
+/// The app window in logical pixels, with the empty border its shadow needs.
+const APP: (f64, f64) = (1040.0, 740.0);
+const APP_LARGE: (f64, f64) = (1500.0, 1080.0);
 
 struct Dials {
     data: PathBuf,
@@ -125,35 +132,76 @@ fn remember_place(window: WebviewWindow, dials: State<Dials>) -> Answer<()> {
     Ok(())
 }
 
-#[tauri::command]
-fn in_sight(window: WebviewWindow) -> Answer<bool> {
-    placement::in_sight(&window).map_err(text)
-}
+// ---------- the other windows ----------
 
-// ---------- the app window ----------
-
-/// Async on purpose: creating a window inside a sync command can freeze on Windows.
-#[tauri::command]
-async fn open_app(app: AppHandle) -> Answer<()> {
-    if let Some(window) = app.get_webview_window("app") {
-        window.show().map_err(text)?;
-        return window.set_focus().map_err(text);
-    }
-    let window = WebviewWindowBuilder::new(&app, "app", WebviewUrl::App("app.html".into()))
+/// Without a frame, and hidden until its page has something to show.
+fn window<'a>(app: &'a AppHandle, label: &str, page: &str) -> WebviewWindowBuilder<'a, Wry, AppHandle> {
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
         .title("Dials")
-        .inner_size(1040.0, 740.0)
         .decorations(false)
         .transparent(true)
         .shadow(false)
         .resizable(false)
         .maximizable(false)
-        .skip_taskbar(true)
-        // The page shows its own window once it has something to show.
         .visible(false)
-        .build()
-        .map_err(text)?;
+}
+
+fn bring_forward(window: &WebviewWindow) -> Answer<()> {
+    window.unminimize().map_err(text)?;
+    window.show().map_err(text)?;
+    window.set_focus().map_err(text)
+}
+
+/// Async on purpose, like the two below: creating a window inside a sync command can freeze on Windows.
+#[tauri::command]
+async fn open_app(app: AppHandle) -> Answer<()> {
+    if let Some(window) = app.get_webview_window("app") {
+        return bring_forward(&window);
+    }
+    let window = window(&app, "app", "app.html").build().map_err(text)?;
     let widget = app.get_webview_window("widget").ok_or("the widget is missing")?;
-    placement::size_app(&window, &widget, false).map_err(text)
+    placement::center(&window, &widget, APP).map_err(text)
+}
+
+/// Opens the game on the screen it was asked for.
+#[tauri::command]
+async fn open_play(app: AppHandle, window: WebviewWindow) -> Answer<()> {
+    if let Some(play) = app.get_webview_window("play") {
+        // With a result on screen this starts the next round.
+        app.emit("play-asked", ()).map_err(text)?;
+        return bring_forward(&play);
+    }
+    let play = self::window(&app, "play", "play.html").skip_taskbar(true).build().map_err(text)?;
+    placement::center(&play, &window, (500.0, 500.0)).map_err(text)
+}
+
+/// The game window has one fixed size for each game, which its page knows.
+#[tauri::command]
+fn show_play(window: WebviewWindow, side: f64) -> Answer<()> {
+    placement::center(&window, &window, (side, side)).map_err(text)?;
+    bring_forward(&window)
+}
+
+/// Lets the little dial look over the taskbar once. Its page closes the window at the end.
+#[tauri::command]
+async fn remind(app: AppHandle) -> Answer<()> {
+    if app.get_webview_window("remind").is_some() {
+        return Ok(());
+    }
+    let reminder = window(&app, "remind", "remind.html").always_on_top(true).skip_taskbar(true);
+    reminder.focused(false).focusable(false).build().map(drop).map_err(text)
+}
+
+#[tauri::command]
+fn peek(window: WebviewWindow, spot: f64, risen: bool) -> Answer<()> {
+    reminder::place(&window, spot, risen).map_err(text)?;
+    window.show().map_err(text)
+}
+
+#[tauri::command]
+fn attention(app: AppHandle) -> &'static str {
+    let open = ["play", "remind"].iter().any(|label| app.get_webview_window(label).is_some());
+    if open { "busy" } else { reminder::attention() }
 }
 
 fn show_app(app: &AppHandle) {
@@ -167,7 +215,7 @@ fn show_app(app: &AppHandle) {
 
 #[tauri::command]
 fn set_large(window: WebviewWindow, large: bool) -> Answer<()> {
-    placement::size_app(&window, &window, large).map_err(text)
+    placement::center(&window, &window, if large { APP_LARGE } else { APP }).map_err(text)
 }
 
 #[tauri::command]
@@ -254,6 +302,11 @@ fn show_report(dials: State<Dials>) -> Answer<()> {
 }
 
 fn main() {
+    let context = tauri::generate_context!();
+    // The same name as the shortcuts have, so a pinned icon and the open window are one on the taskbar.
+    // SAFETY: Windows copies the name.
+    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(&HSTRING::from(&context.config().identifier)) };
+
     tauri::Builder::default()
         // Opening Dials again brings up the app, never a second widget.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_app(app)))
@@ -268,8 +321,12 @@ fn main() {
             widget_hidden,
             set_widget_hidden,
             remember_place,
-            in_sight,
             open_app,
+            open_play,
+            show_play,
+            remind,
+            peek,
+            attention,
             set_large,
             quit,
             wallpaper,
@@ -306,6 +363,6 @@ fn main() {
                 window.app_handle().exit(0);
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Dials could not start");
 }

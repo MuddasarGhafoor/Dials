@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Round } from "../src/lib/game.ts"
-import { addDays, DEFAULTS, metGoal, readSettings, type Settings, streak, today } from "../src/lib/plan.ts"
+import { addDays, DEFAULTS, metGoal, readSettings, reminderDue, type Settings, streak, today } from "../src/lib/plan.ts"
 
 /** Monday, December 28, 2026. */
 const at = (day: number, hour = 12, minute = 0) => new Date(2026, 11, day, hour, minute)
@@ -21,10 +21,11 @@ const settings = (change: Partial<Settings> = {}): Settings => ({ ...DEFAULTS, .
 
 test("settings that are missing or odd fall back, good ones stay", () => {
   assert.deepEqual(readSettings(null), DEFAULTS)
-  assert.deepEqual(readSettings({ goal: 0, days: ["rings"], times: "10:00", theme: "pink", level: 30 }), DEFAULTS)
+  assert.deepEqual(readSettings({ goal: 0, days: ["rings"], every: 7, times: "10:00", theme: "pink", level: 30 }), DEFAULTS)
   const own = settings({ goal: 5, days: [null, "rings", "rings", null, "rings", "rings", null], theme: "dark", level: 100 })
   assert.deepEqual(readSettings(JSON.parse(JSON.stringify(own))), own)
   assert.deepEqual(readSettings({ times: ["16:00", "25:00", "09:30", "16:00", 5] }).times, ["09:30", "16:00"])
+  assert.equal(readSettings({ every: 0 }).every, 0, "no reminders is a choice too")
   assert.deepEqual(readSettings({ times: [] }).times, [], "no set times is a choice too")
   assert.deepEqual(readSettings({ days: ["chess", "rings", null, null, null, null, null] }).days[0], null)
 })
@@ -87,4 +88,24 @@ test("nothing is asked once the goal is met, on a day off or after midnight", ()
   const off = today([], settings({ days: Array(7).fill(null) }), at(28, 17))
   assert.deepEqual([off.game, off.due, off.next], [null, false, null])
   assert.equal(today(day(28, 3), settings(), at(29, 0, 1)).done, 0)
+})
+
+test("a reminder comes once its time has passed since the last one", () => {
+  const hourly = settings({ every: 60 })
+  const opened = at(28, 9, 10).getTime()
+  assert.equal(reminderDue(hourly, opened, at(28, 10, 9)), false)
+  assert.equal(reminderDue(hourly, opened, at(28, 10, 10)), true)
+  assert.equal(reminderDue(hourly, at(28, 10, 10).getTime(), at(28, 10, 11)), false, "not twice")
+  assert.equal(reminderDue(settings({ every: 15 }), opened, at(28, 9, 25)), true)
+  assert.equal(reminderDue(settings({ every: 0 }), opened, at(28, 23)), false)
+  assert.equal(reminderDue(settings({ every: 60, days: Array(7).fill(null) }), opened, at(28, 12)), false, "not on a day off")
+})
+
+test("a reminder also comes at a set time, but not for one that passed before", () => {
+  const twice = settings({ every: 0, times: ["10:00", "16:00"] })
+  assert.equal(reminderDue(twice, at(28, 9).getTime(), at(28, 9, 59)), false)
+  assert.equal(reminderDue(twice, at(28, 9).getTime(), at(28, 10, 0)), true)
+  assert.equal(reminderDue(twice, at(28, 10, 0).getTime(), at(28, 15, 59)), false)
+  assert.equal(reminderDue(twice, at(28, 10, 5).getTime(), at(28, 11)), false, "opened after it")
+  assert.equal(reminderDue(twice, at(28, 10, 5).getTime(), at(28, 16, 1)), true)
 })

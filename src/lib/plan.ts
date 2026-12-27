@@ -1,4 +1,4 @@
-// The settings, and what they say about today: which game, the next set time, the goal and the streak.
+// The settings, and what they say about today: which game, when to ask for it, the goal and the streak.
 
 import { LEVELS, type Level, type Round } from "./game.ts"
 
@@ -13,18 +13,22 @@ export interface Settings {
   goal: number
   /** The game of each weekday, starting with Sunday. Nothing on a day off. */
   days: (Game | null)[]
-  /** Set times as "HH:MM", in order. */
+  /** Minutes between two reminders, 0 for none. */
+  every: number
+  /** Set times for reminders as "HH:MM", in order. */
   times: string[]
   theme: Theme
   level: Level
 }
 
 export const MAX_GOAL = 10
+export const INTERVALS = [0, 15, 30, 60, 120, 180]
 
 export const DEFAULTS: Settings = {
   goal: 3,
   days: Array(7).fill("rings"),
-  times: ["10:00", "16:00"],
+  every: 60,
+  times: [],
   theme: "auto",
   level: 25,
 }
@@ -32,13 +36,14 @@ export const DEFAULTS: Settings = {
 /** Takes whatever is saved and falls back to the defaults for anything missing or odd. */
 export function readSettings(saved: unknown): Settings {
   const found = (typeof saved === "object" && saved ? saved : {}) as Partial<Record<keyof Settings, unknown>>
-  const { goal, days, times, theme, level } = found
+  const { goal, days, every, times, theme, level } = found
   return {
     goal: Number.isInteger(goal) && Number(goal) >= 1 && Number(goal) <= MAX_GOAL ? Number(goal) : DEFAULTS.goal,
     days:
       Array.isArray(days) && days.length === 7
         ? days.map((game) => (typeof game === "string" && game in GAMES ? (game as Game) : null))
         : DEFAULTS.days,
+    every: INTERVALS.find((minutes) => minutes === every) ?? DEFAULTS.every,
     times: Array.isArray(times)
       ? [...new Set(times.filter((time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(time))))].sort()
       : DEFAULTS.times,
@@ -90,7 +95,7 @@ export function streak(rounds: Round[], settings: Settings, now: Date): Streak {
   return { current, longest }
 }
 
-// ---------- set times ----------
+// ---------- set times and reminders ----------
 
 export function timeOn(day: Date, time: string): Date {
   const [hours, minutes] = time.split(":").map(Number)
@@ -120,4 +125,14 @@ export function today(rounds: Round[], settings: Settings, now: Date): Today {
     due: open && latest !== undefined && !played.some((round) => round.at >= latest.getTime()),
     next: (open && times.find((time) => time > now)) || null,
   }
+}
+
+/** Whether to ask for a round now, when `since` was the last one, the last reminder or when the computer was opened. */
+export function reminderDue(settings: Settings, since: number, now: Date): boolean {
+  if (!gameOn(settings, now)) return false
+  if (settings.every && now.getTime() - since >= settings.every * 60_000) return true
+  return settings.times.some((time) => {
+    const at = timeOn(now, time).getTime()
+    return at > since && at <= now.getTime()
+  })
 }

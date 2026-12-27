@@ -5,14 +5,19 @@ import { LevelPicker } from "@/components/level-picker"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { range } from "@/lib/game"
+import { openPlay } from "@/lib/native"
 import { average, clock, pace } from "@/lib/stats"
 import { dayText, timeText, whole } from "@/lib/words"
 
 const COLUMNS = "grid grid-cols-[1.6fr_1fr_1fr_1fr_1fr] items-center px-5"
 
-export function Rounds({ rounds, settings, play }: PageProps) {
+export function Rounds({ rounds, settings, change }: PageProps) {
   const [level, setLevel] = useState(settings.level)
   const played = rounds.filter((round) => round.level === level)
+  const play = () => {
+    if (level !== settings.level) change({ level })
+    void openPlay()
+  }
   const facts = [
     ["Rounds", String(played.length)],
     ["Cleared", String(played.filter((round) => round.cleared).length)],
@@ -25,7 +30,7 @@ export function Rounds({ rounds, settings, play }: PageProps) {
       {played.length === 0 ? (
         <div className="grid flex-1 place-content-center justify-items-center gap-4 card">
           <span className="text-base font-medium">No rounds of {range(level)} yet</span>
-          <Button onClick={() => play(level)} className="h-9 rounded-full px-5 font-semibold">
+          <Button onClick={play} className="h-9 rounded-full px-5 font-semibold">
             Play
           </Button>
         </div>

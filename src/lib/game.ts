@@ -126,4 +126,8 @@ export function pick(
   return best
 }
 
+/** The side of the square game window, large enough for the numbers on it. */
+const WINDOW: Record<Level, number> = { 25: 500, 50: 580, 75: 680, 100: 680 }
+export const windowSide = (level: Level): number => WINDOW[level]
+
 export const nextLevel = (level: number): Level | undefined => LEVELS.find((other) => other > level)

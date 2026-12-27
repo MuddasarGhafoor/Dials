@@ -1,36 +1,42 @@
-import { AppWindow, EyeOff, Flame, LogOut } from "lucide-react"
+import { Menu } from "@tauri-apps/api/menu"
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react"
 import { Backdrop } from "@/components/backdrop"
 import { GoalRing } from "@/components/goal-ring"
-import { RestingDial } from "@/components/resting-dial"
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu"
-import { onPosition, openApp, quit, rememberPlace, setToday, setWidgetHidden, startDragging } from "@/lib/native"
-import { streak, today } from "@/lib/plan"
+import { range } from "@/lib/game"
+import { onPosition, openApp, openPlay, quit, rememberPlace, setToday, setWidgetHidden, startDragging } from "@/lib/native"
+import { GAMES, today } from "@/lib/plan"
 import { useNow, useRounds, useSettings } from "@/lib/store"
 import { useTheme } from "@/lib/theme"
-import { plural } from "@/lib/stats"
-import { timeText } from "@/lib/words"
+import { useReminder } from "@/widget/reminder"
 
-/** Moving the mouse further than this while it is down drags the widget instead of opening Dials. */
+/** Moving the mouse further than this while it is down drags the widget instead of starting a round. */
 const DRAG = 4
 
+/** A menu of Windows itself, since the widget is too small to hold one. */
+async function openMenu() {
+  const menu = await Menu.new({
+    items: [
+      { text: "Play", action: () => void openPlay() },
+      { text: "Open Dials", action: () => void openApp() },
+      { item: "Separator" },
+      { text: "Hide widget", action: () => void setWidgetHidden(true) },
+      { text: "Quit Dials", action: () => void quit() },
+    ],
+  })
+  await menu.popup()
+}
+
+/** Today's challenge on the desktop: the rounds played, the game and its numbers. */
 export function Widget() {
   const rounds = useRounds()
   const [settings] = useSettings()
   const now = useNow()
   const [ready, setReady] = useState(false)
-  const [menu, setMenu] = useState(false)
   const pressed = useRef<{ x: number; y: number } | null>(null)
   useTheme(settings?.theme)
+  useReminder(rounds, settings)
 
   const day = useMemo(() => rounds && settings && today(rounds, settings, now), [rounds, settings, now])
-  const inARow = useMemo(() => (rounds && settings ? streak(rounds, settings, now).current : 0), [rounds, settings, now])
 
   // Shown only once it has everything to show.
   const playing = day && ready ? day.game !== null : undefined
@@ -44,17 +50,16 @@ export function Widget() {
       clearTimeout(settling)
       settling = window.setTimeout(() => void rememberPlace(), 500)
     })
+    const menu = (event: MouseEvent) => {
+      event.preventDefault()
+      void openMenu()
+    }
+    addEventListener("contextmenu", menu)
     return () => {
       clearTimeout(settling)
       stop()
+      removeEventListener("contextmenu", menu)
     }
-  }, [])
-
-  // A click anywhere else on the desktop closes the menu too.
-  useEffect(() => {
-    const close = () => setMenu(false)
-    addEventListener("blur", close)
-    return () => removeEventListener("blur", close)
   }, [])
 
   const down = (event: PointerEvent) => {
@@ -67,61 +72,37 @@ export function Widget() {
     void startDragging()
   }
   const up = () => {
-    if (pressed.current) void openApp()
+    if (pressed.current) void openPlay()
     pressed.current = null
   }
 
   return (
-    <ContextMenu open={menu} onOpenChange={setMenu}>
-      <ContextMenuTrigger
-        render={
-          <button
-            type="button"
-            aria-label="Open Dials"
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onKeyDown={(event) => event.key === "Enter" && void openApp()}
-            className="absolute inset-px overflow-hidden rounded-[45px] outline-none"
-          />
-        }
-      >
-        <Backdrop blur={10} onReady={() => setReady(true)} />
-        <span className="absolute inset-0 rounded-[inherit] bg-(--tint) glass-edge" />
-        {day && (
-          <RestingDial level={25} sleepWhenCovered className="m-3.5">
-            <GoalRing done={day.done} goal={day.goal} width={7}>
-              <span className="grid justify-items-center gap-0.5 leading-none">
-                <span className="flex h-4 items-center gap-1 text-[13px] font-medium" aria-label={plural(inARow, "day") + " in a row"}>
-                  <Flame className="size-3.5" />
-                  {inARow}
-                </span>
-                <span className="text-[27px] font-semibold tracking-tight">
-                  {day.done}/{day.goal}
-                </span>
-                <span className="h-4 text-[13px] leading-4 font-medium">
-                  {day.due ? <span className="font-semibold text-mark">Play now</span> : day.next && timeText(day.next)}
-                </span>
+    <button
+      type="button"
+      aria-label="Play"
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onKeyDown={(event) => event.key === "Enter" && void openPlay()}
+      className="absolute inset-px overflow-hidden rounded-full text-left outline-none"
+    >
+      <Backdrop blur={10} onReady={() => setReady(true)} />
+      <span className="absolute inset-0 rounded-[inherit] bg-(--tint) glass-edge" />
+      {day?.game && settings && (
+        <span className="absolute inset-0 flex items-center gap-3 p-1.5">
+          <span className="size-12 shrink-0">
+            <GoalRing done={day.done} goal={day.goal} width={9}>
+              <span className="text-[13px] font-semibold tracking-tight">
+                {day.done}/{day.goal}
               </span>
             </GoalRing>
-          </RestingDial>
-        )}
-      </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-40 rounded-xl backdrop-blur-xl">
-        <ContextMenuItem onClick={() => void openApp()}>
-          <AppWindow />
-          Open Dials
-        </ContextMenuItem>
-        <ContextMenuItem onClick={() => void setWidgetHidden(true)}>
-          <EyeOff />
-          Hide widget
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem onClick={() => void quit()}>
-          <LogOut />
-          Quit Dials
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+          </span>
+          <span className="grid leading-tight">
+            <span className="text-[15px] font-semibold">{GAMES[day.game]}</span>
+            {day.due ? <span className="font-semibold text-mark">Play now</span> : <span>{range(settings.level)}</span>}
+          </span>
+        </span>
+      )}
+    </button>
   )
 }

@@ -1,22 +1,18 @@
 import { Maximize2, Minus, X } from "lucide-react"
 import { useState } from "react"
-import { closeWindow, hideWindow, setLarge } from "@/lib/native"
+import { closeWindow, minimizeWindow, setLarge } from "@/lib/native"
 import { cn } from "@/lib/utils"
 
-/** Kept outside the component, since the buttons are also shown during a round. */
-let isLarge = false
-
-/** Red closes, yellow puts the window away as it is, green makes it large and back. */
+/** Red closes, yellow puts it on the taskbar, green makes it large and back. */
 export function WindowButtons({ className }: { className?: string }) {
-  const [large, setLargeShown] = useState(isLarge)
+  const [large, setLargeShown] = useState(false)
   const resize = () => {
-    isLarge = !large
-    setLargeShown(isLarge)
-    void setLarge(isLarge)
+    setLargeShown(!large)
+    void setLarge(!large)
   }
   const buttons = [
     { label: "Close", color: "bg-[#ff5f57]", icon: X, run: closeWindow },
-    { label: "Hide", color: "bg-[#febc2e]", icon: Minus, run: hideWindow },
+    { label: "Minimize", color: "bg-[#febc2e]", icon: Minus, run: minimizeWindow },
     { label: large ? "Usual size" : "Large", color: "bg-[#28c840]", icon: Maximize2, run: resize },
   ]
   return (

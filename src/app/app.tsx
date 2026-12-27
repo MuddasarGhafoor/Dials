@@ -1,14 +1,13 @@
-import { CalendarClock, ChartColumn, House, List, Settings as Gear } from "lucide-react"
+import { BellRing, ChartColumn, House, List, Settings as Gear } from "lucide-react"
 import { type PointerEvent, useCallback, useState } from "react"
-import { Play } from "@/app/play"
+import { Reminders } from "@/app/reminders"
 import { Report } from "@/app/report"
 import { Rounds } from "@/app/rounds"
 import { Settings } from "@/app/settings"
-import { Times } from "@/app/times"
 import { Today } from "@/app/today"
 import { WindowButtons } from "@/app/window-buttons"
 import { Backdrop } from "@/components/backdrop"
-import type { Level, Round } from "@/lib/game"
+import type { Round } from "@/lib/game"
 import { showWindow, startDragging } from "@/lib/native"
 import type { Settings as SettingsType } from "@/lib/plan"
 import { useNow, useRounds, useSettings } from "@/lib/store"
@@ -21,14 +20,13 @@ export interface PageProps {
   settings: SettingsType
   now: Date
   change: (part: Partial<SettingsType>) => void
-  play: (level: Level) => void
 }
 
 const PAGES = [
   { name: "Today", icon: House, page: Today },
   { name: "Rounds", icon: List, page: Rounds },
   { name: "Weekly report", icon: ChartColumn, page: Report },
-  { name: "Times", icon: CalendarClock, page: Times },
+  { name: "Reminders", icon: BellRing, page: Reminders },
   { name: "Settings", icon: Gear, page: Settings },
 ] as const
 
@@ -45,14 +43,9 @@ export function App() {
   const [settings, change] = useSettings()
   const now = useNow()
   const [open, setOpen] = useState(0)
-  const [playing, setPlaying] = useState(false)
   useTheme(settings?.theme)
 
   const show = useCallback(() => void showWindow(), [])
-  const play = (level: Level) => {
-    if (level !== settings?.level) change({ level })
-    setPlaying(true)
-  }
   const Page = PAGES[open]!.page
 
   return (
@@ -62,10 +55,7 @@ export function App() {
     >
       <Backdrop blur={26} onReady={show} />
       <div className="absolute inset-0 -z-0 rounded-[inherit] bg-(--tint) glass-edge print:hidden" />
-      {rounds && settings && playing && (
-        <Play level={settings.level} goal={settings.goal} rounds={rounds} change={change} close={() => setPlaying(false)} />
-      )}
-      {rounds && settings && !playing && (
+      {rounds && settings && (
         <>
           <nav data-drag className="relative m-2.5 mr-0 flex w-50 shrink-0 flex-col gap-0.5 rounded-2xl p-2.5 panel print:hidden">
             <WindowButtons className="mb-3.5 p-1.5" />
@@ -86,7 +76,7 @@ export function App() {
             ))}
           </nav>
           <main key={open} className="relative min-w-0 flex-1 animate-in duration-200 fade-in-0 print:block">
-            <Page rounds={rounds} settings={settings} now={now} change={change} play={play} />
+            <Page rounds={rounds} settings={settings} now={now} change={change} />
           </main>
         </>
       )}

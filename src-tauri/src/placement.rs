@@ -1,31 +1,26 @@
-//! Keeps the widget on the desktop, and sizes the app window.
+//! Keeps the widget on the desktop, and sizes the other windows.
 
 use std::error::Error;
 use tauri::{Monitor, WebviewWindow};
 use windows::{
     core::w,
     Win32::{
-        Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn},
         UI::{
             Shell::{DefSubclassProc, SetWindowSubclass},
             WindowsAndMessaging::{
-                FindWindowW, GetAncestor, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, WindowFromPoint, GA_ROOT,
-                GWLP_HWNDPARENT, GWL_EXSTYLE, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, WINDOWPOS,
-                WM_WINDOWPOSCHANGING, WS_EX_TOOLWINDOW,
+                FindWindowW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GWL_EXSTYLE,
+                HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, WINDOWPOS, WM_WINDOWPOSCHANGING,
+                WS_EX_TOOLWINDOW,
             },
         },
     },
 };
 
-/// Logical pixels, before display scaling. The corner is also in `src/styles.css`.
-const WIDGET: f64 = 300.0;
-const CORNER: f64 = 46.0;
+/// Logical pixels, before display scaling. The size is also in `tauri.conf.json`.
+const WIDGET: (f64, f64) = (156.0, 62.0);
 const EDGE: f64 = 16.0;
-
-/// The app window with the empty border its shadow needs.
-const APP: (f64, f64) = (1040.0, 740.0);
-const APP_LARGE: (f64, f64) = (1500.0, 1080.0);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Area {
@@ -41,16 +36,16 @@ impl Area {
     }
 }
 
-/// The top left corner of a square around `middle`, moved as needed to stay inside `area`.
-fn fit((x, y): (i32, i32), size: i32, edge: i32, area: Area) -> (i32, i32) {
-    let place = |middle: i32, start: i32, length: i32| {
+/// The top left corner of something of this size around `middle`, moved as needed to stay inside `area`.
+fn fit((x, y): (i32, i32), (width, height): (i32, i32), edge: i32, area: Area) -> (i32, i32) {
+    let place = |middle: i32, size: i32, start: i32, length: i32| {
         let last = (start + length - edge - size).max(start);
         (middle - size / 2).clamp((start + edge).min(last), last)
     };
-    (place(x, area.x, area.width), place(y, area.y, area.height))
+    (place(x, width, area.x, area.width), place(y, height, area.y, area.height))
 }
 
-fn work_area(monitor: &Monitor) -> Area {
+pub fn work_area(monitor: &Monitor) -> Area {
     let area = monitor.work_area();
     Area {
         x: area.position.x,
@@ -98,9 +93,9 @@ pub fn place_widget(window: &WebviewWindow, middle: Option<(i32, i32)>) -> Resul
 
     let area = work_area(monitor);
     let scaled = |length: f64| (length * monitor.scale_factor()).round() as i32;
-    let size = scaled(WIDGET);
+    let (width, height) = (scaled(WIDGET.0), scaled(WIDGET.1));
     // Upper right at first: desktop icons fill up from the left.
-    let (x, y) = fit(middle.unwrap_or((area.x + area.width, area.y)), size, scaled(EDGE), area);
+    let (x, y) = fit(middle.unwrap_or((area.x + area.width, area.y)), (width, height), scaled(EDGE), area);
 
     let handle = window.hwnd()?;
     // SAFETY: the handle belongs to a live window, and Windows owns the region once it is set.
@@ -111,10 +106,9 @@ pub fn place_widget(window: &WebviewWindow, middle: Option<(i32, i32)>) -> Resul
         // Keeps it out of Alt+Tab.
         let style = GetWindowLongPtrW(handle, GWL_EXSTYLE);
         SetWindowLongPtrW(handle, GWL_EXSTYLE, style | WS_EX_TOOLWINDOW.0 as isize);
-        SetWindowPos(handle, None, x, y, size, size, SWP_NOACTIVATE | SWP_NOZORDER)?;
-        // Cut to its round corners, so icons beside them can be clicked.
-        let corner = scaled(CORNER) * 2;
-        SetWindowRgn(handle, Some(CreateRoundRectRgn(0, 0, size + 1, size + 1, corner, corner)), true);
+        SetWindowPos(handle, None, x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER)?;
+        // Cut to its round ends, so icons beside them can be clicked.
+        SetWindowRgn(handle, Some(CreateRoundRectRgn(0, 0, width + 1, height + 1, height, height)), true);
     }
     Ok(())
 }
@@ -124,32 +118,19 @@ pub fn middle(window: &WebviewWindow) -> tauri::Result<(i32, i32)> {
     Ok((position.x + size.width as i32 / 2, position.y + size.height as i32 / 2))
 }
 
-/// Whether any of five points spread over the widget is not covered by another window.
-pub fn in_sight(window: &WebviewWindow) -> tauri::Result<bool> {
-    let handle: HWND = window.hwnd()?;
-    let (x, y) = middle(window)?;
-    let reach = window.outer_size()?.width as i32 * 2 / 5;
-    let points = [(0, 0), (reach, reach), (-reach, reach), (reach, -reach), (-reach, -reach)];
-    Ok(points.iter().any(|(right, down)| {
-        // SAFETY: both calls only read window handles and accept any point.
-        unsafe { GetAncestor(WindowFromPoint(POINT { x: x + right, y: y + down }), GA_ROOT) == handle }
-    }))
-}
-
 /// Every screen with its scaling, to notice when one is plugged in, unplugged or changed.
 pub fn screens(window: &WebviewWindow) -> tauri::Result<Vec<(Area, f64)>> {
     Ok(window.available_monitors()?.iter().map(|monitor| (work_area(monitor), monitor.scale_factor())).collect())
 }
 
-/// In the middle of the screen that `beside` is on: the usual size, or as large as the screen allows.
-pub fn size_app(window: &WebviewWindow, beside: &WebviewWindow, large: bool) -> Result<(), Box<dyn Error>> {
+/// Centers a window on the screen that `beside` is on, no larger than the screen allows.
+pub fn center(window: &WebviewWindow, beside: &WebviewWindow, size: (f64, f64)) -> Result<(), Box<dyn Error>> {
     let Some(monitor) = beside.current_monitor()?.or(window.primary_monitor()?) else {
         return Ok(());
     };
     let area = work_area(&monitor);
     let scaled = |length: f64| (length * monitor.scale_factor()).round() as i32;
-    let (width, height) = if large { APP_LARGE } else { APP };
-    let (width, height) = (scaled(width).min(area.width), scaled(height).min(area.height));
+    let (width, height) = (scaled(size.0).min(area.width), scaled(size.1).min(area.height));
     let (x, y) = (area.x + (area.width - width) / 2, area.y + (area.height - height) / 2);
     // SAFETY: the handle belongs to a live window.
     unsafe { SetWindowPos(window.hwnd()?, None, x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER)? };
@@ -164,19 +145,19 @@ mod tests {
 
     #[test]
     fn stays_where_it_was_put() {
-        assert_eq!(fit((900, 500), 400, 20, SCREEN), (700, 300));
+        assert_eq!(fit((900, 500), (400, 100), 20, SCREEN), (700, 450));
     }
 
     #[test]
     fn moves_in_from_the_edges() {
-        assert_eq!(fit((1920, 0), 375, 20, SCREEN), (1525, 20));
-        assert_eq!(fit((-50, 2000), 375, 20, SCREEN), (20, 625));
+        assert_eq!(fit((1920, 0), (235, 78), 20, SCREEN), (1665, 20));
+        assert_eq!(fit((-50, 2000), (235, 78), 20, SCREEN), (20, 922));
     }
 
     #[test]
     fn works_on_a_screen_to_the_left_and_on_a_tiny_one() {
         let left = Area { x: -1280, y: 0, width: 1280, height: 680 };
-        assert_eq!(fit((-100, 600), 300, 16, left), (-316, 364));
-        assert_eq!(fit((100, 100), 300, 16, Area { x: 0, y: 0, width: 200, height: 200 }), (0, 0));
+        assert_eq!(fit((-100, 600), (300, 80), 16, left), (-316, 560));
+        assert_eq!(fit((100, 100), (300, 300), 16, Area { x: 0, y: 0, width: 200, height: 200 }), (0, 0));
     }
 }

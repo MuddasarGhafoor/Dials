@@ -10,6 +10,6 @@ export default defineConfig({
   server: { port: 5190, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
   build: {
     target: "es2023",
-    rollupOptions: { input: { widget: "index.html", app: "app.html" } },
+    rollupOptions: { input: { widget: "index.html", app: "app.html", play: "play.html", remind: "remind.html" } },
   },
 })
