@@ -1,0 +1,64 @@
+// Everything the pages ask of the Windows side, see `src-tauri/src/main.rs`.
+
+import { invoke } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
+import { getCurrentWindow } from "@tauri-apps/api/window"
+import type { Round } from "./game.ts"
+import { readSettings, type Settings } from "./plan.ts"
+
+export interface Wallpaper {
+  /** The area the picture covers, in physical pixels. */
+  x: number
+  y: number
+  width: number
+  height: number
+  fit: "fill" | "fit" | "stretch" | "center" | "tile"
+  color: [number, number, number]
+}
+
+export const loadRounds = () => invoke<Round[]>("load_rounds")
+export const saveRound = (round: Round) => invoke<void>("save_round", { round })
+export const clearRounds = () => invoke<void>("clear_rounds")
+export const loadSettings = async () => readSettings(await invoke<unknown>("load_settings"))
+export const saveSettings = (settings: Settings) => invoke<void>("save_settings", { settings })
+
+/** Puts the widget on the desktop when today has a game, and takes it away when not. */
+export const setToday = (playing: boolean) => invoke<void>("set_today", { playing })
+export const widgetHidden = () => invoke<boolean>("widget_hidden")
+export const setWidgetHidden = (hidden: boolean) => invoke<void>("set_widget_hidden", { hidden })
+export const rememberPlace = () => invoke<void>("remember_place")
+export const inSight = () => invoke<boolean>("in_sight")
+
+export const openApp = () => invoke<void>("open_app")
+export const setLarge = (large: boolean) => invoke<void>("set_large", { large })
+export const quit = () => invoke<void>("quit")
+
+export const wallpaper = () => invoke<Wallpaper>("wallpaper")
+export const wallpaperPicture = () => invoke<ArrayBuffer>("wallpaper_picture")
+
+export const startsWithWindows = () => invoke<boolean>("starts_with_windows")
+export const setStartWithWindows = (on: boolean) => invoke<void>("set_start_with_windows", { on })
+
+export const saveReport = (name: string) => invoke<string>("save_report", { name })
+export const showReport = () => invoke<void>("show_report")
+
+type Change = "rounds-changed" | "settings-changed" | "widget-changed" | "wallpaper-changed"
+
+/** Runs something on every change, until the returned function is called. */
+export function onChange(change: Change, run: () => void): () => void {
+  const listening = listen(change, run)
+  return () => void listening.then((stop) => stop())
+}
+
+/** Tells where this window is, in physical pixels, now and whenever it moves. */
+export function onPosition(run: (position: { x: number; y: number }) => void): () => void {
+  const window = getCurrentWindow()
+  void window.outerPosition().then(run)
+  const listening = window.onMoved(({ payload }) => run(payload))
+  return () => void listening.then((stop) => stop())
+}
+
+export const startDragging = () => getCurrentWindow().startDragging()
+export const showWindow = () => getCurrentWindow().show()
+export const hideWindow = () => getCurrentWindow().hide()
+export const closeWindow = () => getCurrentWindow().close()
