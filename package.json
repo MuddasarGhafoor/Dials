@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "A desktop widget with a short focus game for every day",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

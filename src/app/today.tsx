@@ -36,7 +36,7 @@ export function Today({ rounds, settings, now, change, play }: PageProps) {
             <RestingDial key={level} level={level} className="w-[min(100cqw,100cqh)]">
               <div className="grid justify-items-center gap-2.5">
                 <span className="font-medium">{range(level)}</span>
-                <Button autoFocus onClick={() => play(level)} className="h-9 rounded-full px-5 text-[15px] font-semibold">
+                <Button onClick={() => play(level)} className="h-9 rounded-full px-5 text-[15px] font-semibold">
                   <PlayIcon className="fill-current" />
                   Play
                 </Button>
