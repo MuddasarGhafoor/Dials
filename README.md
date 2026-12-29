@@ -92,6 +92,7 @@ Everything stays on your computer: no account, no server, no tracking.
 - **Daily puzzle.** Arrows, Pour, Belt, Path, Stars, Align and Sums have one new board a day, the same for everyone. After it you can play as many others as you want.
 - **Play again at once.** The result comes in the same window. One click starts the next round, and another one goes to the next game.
 - **Sound.** Every game plays its own notes, and the speaker button in the window turns them off.
+- **Keyboard.** The space bar works like a click in games such as Tower, Pins and Leap, and `Enter` starts the next round after a result.
 - The rule shows before the first round of a game.
 
 ### The widget
@@ -141,13 +142,17 @@ The screenshots use a sample desktop and sample rounds.
 
 ## Install
 
+Dials runs on 64-bit Windows 10 and 11.
+
 1. Download `Dials_0.4.0_x64-setup.exe` from the [latest release](https://github.com/MuddasarGhafoor/Dials/releases/latest) and open it. It needs no administrator rights.
 2. The installer is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
 3. Open Dials. The widget is in the upper right corner of your desktop.
 
-Dials starts with Windows until you turn that off in Settings. If you hid the widget, open Dials from the Start menu and turn it back on there.
+Dials starts with Windows until you turn that off in Settings. If you hid the widget, open Dials from the Start menu and turn it back on in Settings.
 
-Your rounds and settings are in `%APPDATA%\com.dials.desktop`.
+- **Update:** right-click the widget, choose **Quit Dials**, then open the new installer. Your rounds and settings are kept apart from the program.
+- **Remove:** open Windows Settings, then **Apps > Installed apps**, and uninstall Dials.
+- **Your data:** rounds and settings are in `%APPDATA%\com.dials.desktop`.
 
 ## Getting started
 
