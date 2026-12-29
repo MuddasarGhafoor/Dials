@@ -1,81 +1,45 @@
-// Follow: some dots light up, then all of them move. Lengths are units of the 460 wide board.
+// Follow: a gem hides under one of the cups, and the cups change places.
 
-import { type Random, shuffle } from "./luck.ts"
+import { below, type Random, shuffle } from "./luck.ts"
 
-export interface Dot {
-  x: number
-  y: number
-  /** The direction it moves in, one unit long. */
-  vx: number
-  vy: number
+export type Swap = [one: number, other: number]
+
+export interface Shuffle {
+  cups: number
+  /** The places that hide a gem at first. */
+  gems: number[]
+  /** Places that change, one step after the other. From a high level on, two pairs at once. */
+  steps: Swap[][]
+  /** Seconds for each step. */
+  pace: number
 }
 
-export const DOTS = 10
-export const DOT = 16
-/** The radius of the disc they stay in. */
-export const DISC = 208
-export const FEWEST = 2
-export const MOST = 7
 export const CHANCES = 2
-const SPEED = 105
+const MOST_CUPS = 8
 
-export function scatterDots(random: Random): Dot[] {
-  const dots: Dot[] = []
-  while (dots.length < DOTS) {
-    const away = Math.sqrt(random()) * 175
-    const angle = random() * 2 * Math.PI
-    const [x, y] = [Math.cos(angle) * away, Math.sin(angle) * away]
-    if (dots.some((dot) => Math.hypot(dot.x - x, dot.y - y) < 44)) continue
-    const way = random() * 2 * Math.PI
-    dots.push({ x, y, vx: Math.cos(way), vy: Math.sin(way) })
-  }
-  return dots
+/** Levels count from 1. More cups, more steps, faster, and later a second gem. */
+export function dealCups(level: number, random: Random): Shuffle {
+  const cups = Math.min(MOST_CUPS, 3 + Math.floor((level - 1) / 2))
+  const places = Array.from({ length: cups }, (_, index) => index)
+  const pairs = level >= 7 ? 2 : 1
+  let last = -1
+  const steps = Array.from({ length: Math.min(14, 3 + level) }, () => {
+    const mixed = shuffle([...places], random)
+    // Never the same pair again at once, which would undo the step before.
+    while (pairs === 1 && mixed[0]! * mixed[1]! + mixed[0]! + mixed[1]! === last) shuffle(mixed, random)
+    last = mixed[0]! * mixed[1]! + mixed[0]! + mixed[1]!
+    return Array.from({ length: pairs }, (_, pair): Swap => [mixed[pair * 2]!, mixed[pair * 2 + 1]!])
+  })
+  const first = below(cups, random)
+  const gems = level >= 5 ? [first, (first + 1 + below(cups - 1, random)) % cups] : [first]
+  return { cups, gems, steps, pace: Math.max(0.2, 0.62 * 0.91 ** (level - 1)) }
 }
 
-export const chooseDots = (count: number, random: Random): number[] =>
-  shuffle(Array.from({ length: DOTS }, (_, index) => index), random).slice(0, count)
-
-/** Moves all dots on. They bounce off the edge and off each other. */
-export function moveDots(dots: Dot[], seconds: number): void {
-  for (const dot of dots) {
-    dot.x += dot.vx * SPEED * seconds
-    dot.y += dot.vy * SPEED * seconds
-  }
-  for (const [index, one] of dots.entries()) {
-    for (const other of dots.slice(index + 1)) {
-      const [dx, dy] = [other.x - one.x, other.y - one.y]
-      const far = Math.hypot(dx, dy) || 1
-      const overlap = 2 * DOT + 2 - far
-      if (overlap <= 0) continue
-      const [nx, ny] = [dx / far, dy / far]
-      const closing = (one.vx - other.vx) * nx + (one.vy - other.vy) * ny
-      if (closing > 0) {
-        one.vx -= closing * nx
-        one.vy -= closing * ny
-        other.vx += closing * nx
-        other.vy += closing * ny
-      }
-      one.x -= (nx * overlap) / 2
-      one.y -= (ny * overlap) / 2
-      other.x += (nx * overlap) / 2
-      other.y += (ny * overlap) / 2
-    }
-  }
-  for (const dot of dots) {
-    const far = Math.hypot(dot.x, dot.y)
-    if (far > DISC - DOT) {
-      const [nx, ny] = [dot.x / far, dot.y / far]
-      const out = dot.vx * nx + dot.vy * ny
-      if (out > 0) {
-        dot.vx -= 2 * out * nx
-        dot.vy -= 2 * out * ny
-      }
-      dot.x = nx * (DISC - DOT)
-      dot.y = ny * (DISC - DOT)
-    }
-    // Bumps share the speed out unevenly, but every dot keeps the same one.
-    const speed = Math.hypot(dot.vx, dot.vy)
-    if (speed < 0.01) [dot.vx, dot.vy] = [1, 0]
-    else [dot.vx, dot.vy] = [dot.vx / speed, dot.vy / speed]
-  }
+/** Where something at a place is after a step. */
+export const moved = (place: number, step: Swap[]): number => {
+  for (const [one, other] of step) if (place === one || place === other) return place === one ? other : one
+  return place
 }
+
+/** Where the gems are after all steps. */
+export const gemsAfter = ({ gems, steps }: Shuffle): number[] => gems.map((gem) => steps.reduce(moved, gem))

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import type { Round } from "../src/lib/games.ts"
-import { average, averageText, best, byDayPart, charted, clock, dayPart, isBetter, pace, score } from "../src/lib/stats.ts"
+import { average, averageText, best, brief, byDayPart, charted, clock, dayPart, isBetter, nearMiss, pace, score } from "../src/lib/stats.ts"
 
 const round = (change: Partial<Round>): Round => ({
   game: "rings",
@@ -57,7 +57,7 @@ test("parts of the day are compared with the average of the same game", () => {
 test("a score is a time once everything is done, else how far it got", () => {
   assert.equal(score(round({ ms: 41_230 })), "41.2 s")
   assert.equal(score(round({ found: 18, cleared: false })), "18 of 25")
-  assert.equal(score(round({ game: "follow", level: 1, found: 1, cleared: false })), "1 dot")
+  assert.equal(score(round({ game: "follow", level: 1, found: 1, cleared: false })), "1 gem")
   assert.equal(score(round({ game: "sums", level: 1, found: 9, cleared: false })), "9 solved")
   assert.equal(score(round({ game: "path", level: 1, found: 1, ms: 65_000 })), "1:05.0")
 })
@@ -77,4 +77,25 @@ test("times read naturally, also when rounding reaches a full minute", () => {
   assert.equal(clock(59_970), "1:00.0")
   assert.equal(clock(72_440), "1:12.4")
   assert.equal(clock(90_000), "1:30.0")
+})
+
+test("percentages are saved in tenths", () => {
+  const slice = (found: number) => round({ game: "slice", level: 1, found, cleared: false })
+  assert.equal(score(slice(975)), "97.5%")
+  assert.equal(brief(slice(1000)), "100%")
+  assert.equal(charted(slice(975)), 97.5)
+  assert.equal(averageText("slice", [slice(960), slice(980)]), "97.0%")
+  assert.equal(nearMiss(slice(960), slice(975)), "Only 1.5% short of your best")
+})
+
+test("a near miss is told, a far one is not", () => {
+  const pins = (found: number) => round({ game: "pins", level: 1, found, cleared: false })
+  assert.equal(nearMiss(pins(29), pins(30)), "Only 1 pin short of your best")
+  assert.equal(nearMiss(pins(30), pins(30)), "Same as your best")
+  assert.equal(nearMiss(pins(10), pins(30)), undefined)
+  const path = (ms: number) => round({ game: "path", level: 1, found: 1, ms })
+  assert.equal(nearMiss(path(41_500), path(40_000)), "Only 1.5 s behind your best")
+  assert.equal(nearMiss(path(80_000), path(40_000)), undefined)
+  const ink = (found: number) => round({ game: "ink", level: 2, found, cleared: false })
+  assert.equal(nearMiss(ink(29), ink(30)), "Only 1 short of your best", "without a unit that says nothing here")
 })

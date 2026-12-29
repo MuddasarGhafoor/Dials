@@ -14,6 +14,8 @@ import { dayText, timeText, whole } from "@/lib/words"
 
 type Column = [name: string, text: (round: Round) => string]
 
+const BY_NAME = GAME_LIST.toSorted((one, other) => GAMES[one].name.localeCompare(GAMES[other].name))
+
 const DAILY: Column = ["Daily puzzle", ({ daily }) => (daily ? "Yes" : "-")]
 const WRONG: Column = ["Wrong clicks", ({ mistakes }) => String(mistakes)]
 const TIME: Column = ["Time", ({ ms }) => clock(ms)]
@@ -55,7 +57,7 @@ export function Rounds({ rounds, settings, change }: PageProps) {
   const controls = (
     <div className="flex items-center gap-2">
       {isRings && <LevelPicker level={level} onChange={setLevel} />}
-      <Choice label="Game" value={game} options={GAME_LIST.map((game) => [game, GAMES[game].name])} onChange={setGame} className="w-28" />
+      <Choice label="Game" value={game} options={BY_NAME.map((game) => [game, GAMES[game].name])} onChange={setGame} className="w-28" />
       <Button onClick={play} className="rounded-full px-4 font-semibold">
         Play
       </Button>
@@ -63,7 +65,7 @@ export function Rounds({ rounds, settings, change }: PageProps) {
   )
 
   return (
-    <Page title="Rounds" controls={controls}>
+    <Page title="Rounds" controls={controls} tall>
       {!played.length ? (
         <div className="grid flex-1 place-content-center justify-items-center gap-4 card">
           <span className="text-base font-medium">

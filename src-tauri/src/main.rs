@@ -175,13 +175,13 @@ async fn open_play(app: AppHandle, window: WebviewWindow, game: Option<String>) 
     let game = game.filter(|game| game.chars().all(|letter| letter.is_ascii_lowercase()));
     let page = game.map_or("play.html".into(), |game| format!("play.html?game={game}"));
     let play = self::window(&app, "play", &page).skip_taskbar(true).build().map_err(text)?;
-    placement::center(&play, &window, (500.0, 500.0)).map_err(text)
+    placement::center(&play, &window, (548.0, 582.0)).map_err(text)
 }
 
 /// The game window has one fixed size for each game, which its page knows.
 #[tauri::command]
-fn show_play(window: WebviewWindow, side: f64) -> Answer<()> {
-    placement::center(&window, &window, (side, side)).map_err(text)?;
+fn show_play(window: WebviewWindow, width: f64, height: f64) -> Answer<()> {
+    placement::center(&window, &window, (width, height)).map_err(text)?;
     bring_forward(&window)
 }
 
@@ -198,7 +198,8 @@ async fn remind(app: AppHandle) -> Answer<()> {
 #[tauri::command]
 fn peek(window: WebviewWindow, spot: f64, bubble: f64) -> Answer<()> {
     reminder::place(&window, spot, bubble).map_err(text)?;
-    window.show().map_err(text)
+    window.show().map_err(text)?;
+    placement::leave_alt_tab(&window).map_err(text)
 }
 
 #[tauri::command]
@@ -241,18 +242,21 @@ async fn wallpaper_picture(window: WebviewWindow) -> Answer<Response> {
     Ok(Response::new(bytes.unwrap_or_default()))
 }
 
-/// Notices another wallpaper, for example in a slideshow, and other screens.
+/// Notices another wallpaper, for example in a slideshow, other screens, and a restart of the desktop.
 fn watch_desktop(app: AppHandle) {
     thread::spawn(move || {
         let mut last = None;
         let mut last_screens = None;
+        let mut last_desktop = placement::desktop();
         loop {
             let screens = app.get_webview_window("widget").and_then(|widget| placement::screens(&widget).ok());
             if screens.as_ref().is_some_and(|screens| !screens.is_empty()) {
-                if last_screens.is_some() && last_screens != screens {
+                let desktop = placement::desktop();
+                if last_desktop != desktop || last_screens.is_some() && last_screens != screens {
                     let _ = refresh_widget(&app);
                 }
                 last_screens = screens;
+                last_desktop = desktop;
             }
             if let Ok(found) = wallpaper::at((0, 0)) {
                 if last.as_ref().is_some_and(|stamp| *stamp != found.stamp) {

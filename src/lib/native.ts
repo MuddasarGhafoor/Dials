@@ -32,7 +32,7 @@ export const rememberPlace = () => invoke<void>("remember_place")
 export const openApp = () => invoke<void>("open_app")
 /** Opens the game window with a game, or with the one whose turn it is. */
 export const openPlay = (game?: Game) => invoke<void>("open_play", { game })
-export const showPlay = (side: number) => invoke<void>("show_play", { side })
+export const showPlay = (width: number, height: number) => invoke<void>("show_play", { width, height })
 
 /** Shows the reminder on the taskbar once. */
 export const remind = () => invoke<void>("remind")

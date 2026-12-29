@@ -6,13 +6,15 @@ import { alike, type Game, GAME_LIST, GAMES, levelOf, type Round } from "@/lib/g
 import { onPosition, openApp, openPlay, quit, rememberPlace, setToday, setWidgetHidden, startDragging } from "@/lib/native"
 import { dailyOpen, dayKey, isPaused, nextGame, type Settings, today } from "@/lib/plan"
 import { range } from "@/lib/rules/rings"
-import { best, clock } from "@/lib/stats"
+import { best, brief } from "@/lib/stats"
 import { useNow, useRounds, useSettings } from "@/lib/store"
 import { useTheme } from "@/lib/theme"
 import { useReminder } from "@/widget/reminder"
 
 /** Moving the mouse further than this while it is down drags the widget instead of starting a round. */
 const DRAG = 4
+
+const BY_NAME = GAME_LIST.toSorted((one, other) => GAMES[one].name.localeCompare(GAMES[other].name))
 
 let menuOpen = false
 
@@ -34,7 +36,7 @@ async function showMenu(next: Game, paused: boolean, pause: (paused: boolean) =>
   const menu = await Menu.new({
     items: [
       { text: `Play ${GAMES[next].name}`, action: () => void openPlay() },
-      { text: "Play another game", items: GAME_LIST.map((game) => ({ text: GAMES[game].name, action: () => void openPlay(game) })) },
+      { text: "Play another game", items: BY_NAME.map((game) => ({ text: GAMES[game].name, action: () => void openPlay(game) })) },
       { text: "Open Dials", action: () => void openApp() },
       { item: "Separator" },
       { text: paused ? "Resume reminders" : "Pause reminders for today", action: () => pause(!paused) },
@@ -52,7 +54,7 @@ function challenge(game: Game, rounds: Round[], settings: Settings, now: Date): 
   if (game === "rings") return range(settings.level)
   if (dailyOpen(rounds, game, now)) return "Daily puzzle"
   const top = best(alike(rounds, game, levelOf(game, settings.level)))
-  return !top ? "New" : `Best ${top.cleared ? clock(top.ms) : top.found}`
+  return !top ? "New" : `Best ${brief(top)}`
 }
 
 /** Today's challenge on the desktop: the rounds played, and the game whose turn it is. */

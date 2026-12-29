@@ -1,20 +1,23 @@
-import { X } from "lucide-react"
+import { Volume2, VolumeX, X } from "lucide-react"
 import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react"
 import { Backdrop } from "@/components/backdrop"
 import { Button } from "@/components/ui/button"
-import { type Game, isGame } from "@/lib/games"
+import { type Game, GAMES, isGame } from "@/lib/games"
 import { closeWindow, onChange, openApp, showPlay, startDragging } from "@/lib/native"
 import { dailyOpen, dayKey, nextGame } from "@/lib/plan"
 import { seeded } from "@/lib/rules/luck"
-import { type Level, windowSide } from "@/lib/rules/rings"
+import { type Level, windowWidth } from "@/lib/rules/rings"
 import { useRounds, useSettings } from "@/lib/store"
 import { useTheme } from "@/lib/theme"
 import { Round, type Turn } from "@/play/round"
+import { setSound, wakeSound } from "@/play/sound"
 
 /** The empty border around the glass, which its shadow needs. */
 const BORDER = 24
 /** Every game but the rings has the same size. */
-const SIDE = 500
+const WIDTH = 500
+/** The picture is square, so the window is this much higher than wide for the row above it. */
+const HEAD = 34
 
 const asked = new URLSearchParams(location.search).get("game")
 
@@ -41,6 +44,7 @@ export function PlayWindow() {
       level: level ?? settings.level,
       daily,
       random: daily ? seeded(`${chosen} ${daily}`) : Math.random,
+      again: last?.game === chosen && !level,
     }))
   }
   const latest = useRef(start)
@@ -61,10 +65,22 @@ export function PlayWindow() {
     [],
   )
 
-  const side = turn && (turn.game === "rings" ? windowSide(turn.level) : SIDE)
+  const width = turn && (turn.game === "rings" ? windowWidth(turn.level) : WIDTH)
   useEffect(() => {
-    if (ready && side) void showPlay(side + 2 * BORDER).then(() => setOpen(true))
-  }, [ready, side])
+    if (ready && width) void showPlay(width + 2 * BORDER, width + HEAD + 2 * BORDER).then(() => setOpen(true))
+  }, [ready, width])
+
+  const sound = settings?.sound
+  useEffect(() => {
+    if (sound === undefined) return
+    setSound(sound)
+    addEventListener("pointerdown", wakeSound)
+    addEventListener("keydown", wakeSound)
+    return () => {
+      removeEventListener("pointerdown", wakeSound)
+      removeEventListener("keydown", wakeSound)
+    }
+  }, [sound])
 
   useEffect(() => {
     const leave = (event: KeyboardEvent) => event.key === "Escape" && void closeWindow()
@@ -85,25 +101,39 @@ export function PlayWindow() {
       <Backdrop blur={26} onReady={useCallback(() => setReady(true), [])} />
       <div className="absolute inset-0 rounded-[inherit] bg-(--tint) glass-edge" />
       {open && turn && rounds && settings && (
-        <Round
-          key={turn.id}
-          turn={turn}
-          rounds={rounds}
-          goal={settings.goal}
-          next={nextGame(rounds, settings)}
-          start={start}
-          openReport={() => void openApp().then(closeWindow)}
-          onBusy={onBusy}
-        />
+        <div className="absolute inset-0 flex flex-col px-2.5 pb-2.5">
+          <header className="flex h-11 shrink-0 items-center gap-2 pr-0.5 pl-2.5">
+            <span className="text-base font-semibold">{GAMES[turn.game].name}</span>
+            {turn.daily && <span className="rounded-full bg-primary px-2.5 py-0.5 text-[13px] font-medium text-primary-foreground">Daily puzzle</span>}
+            <span className="flex-1" />
+            <Button
+              variant="secondary"
+              onClick={() => change({ sound: !settings.sound })}
+              className="size-7.5 rounded-full"
+              title={settings.sound ? "Sound off" : "Sound on"}
+              aria-label="Sound"
+              aria-pressed={settings.sound}
+            >
+              {settings.sound ? <Volume2 /> : <VolumeX />}
+            </Button>
+            <Button variant="secondary" onClick={() => void closeWindow()} className="size-7.5 rounded-full" title="Close" aria-label="Close">
+              <X />
+            </Button>
+          </header>
+          <div className="grid min-h-0 flex-1 place-items-center [container-type:size]">
+            <Round
+              key={turn.id}
+              turn={turn}
+              rounds={rounds}
+              goal={settings.goal}
+              next={nextGame(rounds, settings)}
+              start={start}
+              openReport={() => void openApp().then(closeWindow)}
+              onBusy={onBusy}
+            />
+          </div>
+        </div>
       )}
-      <Button
-        variant="secondary"
-        onClick={() => void closeWindow()}
-        className="absolute top-3.5 right-3.5 size-8.5 rounded-full"
-        aria-label="Close"
-      >
-        <X />
-      </Button>
     </div>
   )
 }

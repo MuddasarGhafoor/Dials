@@ -1,11 +1,10 @@
-import { Plus, X } from "lucide-react"
+import { Check, Plus, X } from "lucide-react"
 import type { PageProps } from "@/app/app"
 import { Page } from "@/app/page"
 import { Choice } from "@/components/choice"
 import { GameIcon } from "@/components/game-icon"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
 import { type Game, GAME_LIST, GAMES } from "@/lib/games"
 import { remind } from "@/lib/native"
 import { dayKey, INTERVALS, isPaused, startOfDay, timeOn } from "@/lib/plan"
@@ -112,26 +111,32 @@ export function Reminders({ settings, now, change }: PageProps) {
 
         <div className="flex min-h-0 flex-1 flex-col px-5 pt-4 pb-2 card">
           <span className="font-medium">Games that take turns</span>
-          <div className="grid flex-1 grid-cols-3 gap-x-8">
+          <div className="grid flex-1 grid-cols-5 content-evenly gap-1.5 py-1.5">
             {GAME_LIST.map((game) => {
               const on = !off.includes(game)
               return (
-                <label key={game} title={GAMES[game].rule} className="flex items-center gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-mark">
-                    <GameIcon game={game} className="size-5" />
+                <button
+                  key={game}
+                  type="button"
+                  title={GAMES[game].rule}
+                  aria-pressed={on}
+                  disabled={on && lastOne}
+                  onClick={() => setGame(game, !on)}
+                  className={cn(
+                    "flex h-11 items-center gap-2 rounded-full pr-3 pl-1.5 text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    on ? "bg-secondary" : "text-muted-foreground hover:bg-secondary",
+                  )}
+                >
+                  <span className="relative">
+                    <GameIcon game={game} className={cn("size-8", !on && "opacity-45 grayscale")} />
+                    {on && (
+                      <span className="absolute -right-1 -bottom-0.5 grid size-4 place-items-center rounded-full bg-good text-white">
+                        <Check className="size-3" strokeWidth={3.5} />
+                      </span>
+                    )}
                   </span>
-                  <span className="grid flex-1 leading-snug">
-                    <span className="font-medium">{GAMES[game].name}</span>
-                    <span className="text-[13px] text-muted-foreground">{GAMES[game].kind === "puzzle" ? "Puzzle" : "Quick"}</span>
-                  </span>
-                  <Switch
-                    aria-label={GAMES[game].name}
-                    checked={on}
-                    disabled={on && lastOne}
-                    onCheckedChange={(on) => setGame(game, on)}
-                    className="data-checked:bg-good"
-                  />
-                </label>
+                  {GAMES[game].name}
+                </button>
               )
             })}
           </div>

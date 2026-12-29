@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { chooseDots, DISC, DOT, DOTS, moveDots, scatterDots } from "../src/lib/rules/follow.ts"
 import { firstSteps, longer } from "../src/lib/rules/echo.ts"
-import { COLORS, nextWord } from "../src/lib/rules/ink.ts"
+import { dealCups, gemsAfter, moved } from "../src/lib/rules/follow.ts"
+import { COLORS, nextWord, refill, TANK } from "../src/lib/rules/ink.ts"
 import { seeded } from "../src/lib/rules/luck.ts"
 import { dealSum, total } from "../src/lib/rules/sums.ts"
 import { ahead, markWidth, moveHand, startSweep, stopHand } from "../src/lib/rules/sweep.ts"
@@ -19,24 +19,21 @@ test("the same seed always deals the same, another one does not", () => {
   assert.ok(Math.abs(values.reduce((sum, value) => sum + value, 0) / values.length - 0.5) < 0.02)
 })
 
-test("follow: dots stay in the disc, apart from each other and at one speed", () => {
+test("follow: the gems end up where the swaps lead, and every step changes something", () => {
   const random = seeded("follow")
-  for (let round = 0; round < 20; round++) {
-    const dots = scatterDots(random)
-    assert.equal(dots.length, DOTS)
-    for (let frame = 0; frame < 600; frame++) {
-      const before = dots.map(({ x, y }) => ({ x, y }))
-      moveDots(dots, FRAME)
-      for (const [index, dot] of dots.entries()) {
-        assert.ok(Math.hypot(dot.x, dot.y) <= DISC - DOT + 0.01, "left the disc")
-        assert.ok(Math.abs(Math.hypot(dot.vx, dot.vy) - 1) < 1e-6, "changed its speed")
-        assert.ok(Math.hypot(dot.x - before[index]!.x, dot.y - before[index]!.y) < 20, "jumped")
-      }
+  for (let level = 1; level <= 40; level++) {
+    const deal = dealCups(level, random)
+    assert.ok(deal.cups >= 3 && deal.cups <= 8)
+    assert.equal(new Set(deal.gems).size, level < 5 ? 1 : 2, "gems have a cup each")
+    const cups = Array.from({ length: deal.cups }, (_, cup) => cup)
+    for (const step of deal.steps) {
+      const after = cups.map((cup) => moved(cup, step))
+      assert.deepEqual(after.toSorted((a, b) => a - b), cups, "no cup is lost")
+      assert.equal(after.filter((place, cup) => place !== cup).length, level < 7 ? 2 : 4)
     }
-    for (const [index, one] of dots.entries())
-      for (const other of dots.slice(index + 1)) assert.ok(Math.hypot(one.x - other.x, one.y - other.y) > DOT, "sit on each other")
+    assert.equal(new Set(gemsAfter(deal)).size, deal.gems.length)
   }
-  assert.equal(new Set(chooseDots(7, random)).size, 7)
+  assert.ok(dealCups(9, random).pace < dealCups(1, random).pace)
 })
 
 test("echo: starts with three steps and never repeats a field at once", () => {
@@ -63,6 +60,16 @@ test("ink: always another ink, and mostly a word that lies", () => {
     before = ink
   }
   assert.ok(honest > 300 && honest < 500, `${honest} of 2000 were honest`)
+})
+
+test("ink: time runs out sooner or later, however quick somebody is", () => {
+  const lasts = (perClick: number) => {
+    let [left, right] = [TANK, 0]
+    while (left > 0 && right < 5000) left = Math.min(TANK, left - perClick + refill(++right))
+    return right
+  }
+  assert.ok(lasts(1.4) > 15 && lasts(1.4) < 60, `${lasts(1.4)} at a calm pace`)
+  assert.ok(lasts(0.75) > lasts(1.4) && lasts(0.75) < 150, `${lasts(0.75)} at a quick one`)
 })
 
 test("sweep: a new mark is always ahead, and stopping over it always hits", () => {

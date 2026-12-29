@@ -4,6 +4,8 @@ export type Random = () => number
 
 export const below = (count: number, random: Random): number => Math.floor(random() * count)
 
+export const between = (low: number, high: number, random: Random): number => low + random() * (high - low)
+
 export const any = <T>(items: readonly T[], random: Random): T => items[below(items.length, random)]!
 
 /** Mixes the list itself and returns it. */

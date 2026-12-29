@@ -156,11 +156,12 @@ test("every round brings the next game, until all had their turn", () => {
 })
 
 test("the next game is the one not played for the longest time, without those switched off", () => {
+  const [first, second, third] = GAME_LIST as [Game, Game, Game]
   const rounds = GAME_LIST.map((game, index) => played(game, at(28, 9, index)))
-  assert.equal(nextGame([...rounds, played("rings", at(28, 10))], settings()), "follow", "a game picked by hand goes to the back")
-  assert.equal(nextGame(rounds, settings({ off: ["rings", "follow"] })), "path")
-  assert.equal(nextGame(rounds, settings({ off: GAME_LIST })), "rings", "never none at all")
-  assert.equal(today(rounds, settings(), at(28, 11)).game, "rings")
+  assert.equal(nextGame([...rounds, played(first, at(28, 10))], settings()), second, "a game picked by hand goes to the back")
+  assert.equal(nextGame(rounds, settings({ off: [first, second] })), third)
+  assert.equal(nextGame(rounds, settings({ off: [...GAME_LIST] })), first, "never none at all")
+  assert.equal(today(rounds, settings(), at(28, 11)).game, first)
 })
 
 test("every puzzle has one board a day, quick games have none", () => {

@@ -9,7 +9,7 @@ import { GAMES } from "@/lib/games"
 import { saveReport, showReport } from "@/lib/native"
 import { addDays, dayKey, startOfDay, weekStart } from "@/lib/plan"
 import { range } from "@/lib/rules/rings"
-import { DAY_PARTS, plural, score } from "@/lib/stats"
+import { brief, DAY_PARTS, plural } from "@/lib/stats"
 import { type Pair, report, type Report as ReportType } from "@/lib/week"
 import { dayText, weekdayShort, whole } from "@/lib/words"
 
@@ -67,17 +67,17 @@ export function Report({ rounds, now }: PageProps) {
   return (
     <Page title="Weekly report" controls={controls}>
       <h1 className="mb-5 hidden text-2xl font-semibold print:block">Dials, {title}</h1>
-      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)_minmax(0,1.5fr)] gap-3 print:grid-rows-[auto_240px_auto]">
+      <div className="grid flex-1 grid-rows-[auto_minmax(13rem,1fr)_auto] gap-3 print:grid-rows-[auto_240px_auto]">
         <div className="grid grid-cols-3 gap-3">
           <Fact name="Rounds" pair={week.rounds} />
           <Fact name="Minutes played" pair={week.minutes} />
           <Fact name="Days on goal" pair={week.goalDays} />
         </div>
-        <DaysChart week={week} today={startOfDay(now)} />
         <div className="grid min-h-0 grid-cols-[1.35fr_1fr] gap-3">
-          <Bests week={week} />
+          <DaysChart week={week} today={startOfDay(now)} />
           <Parts week={week} />
         </div>
+        <Bests week={week} />
       </div>
     </Page>
   )
@@ -175,33 +175,39 @@ function DaysChart({ week, today }: { week: ReportType; today: Date }) {
   )
 }
 
-const BESTS = "grid grid-cols-[1.7fr_0.8fr_1.1fr_1.1fr] items-center border-b [&>*+*]:text-right"
+const BESTS = "grid grid-cols-[minmax(0,1fr)_3rem_4rem_5.75rem] items-center border-b whitespace-nowrap [&>*+*]:text-right"
 
+/** Two games side by side, where there is room. */
 function Bests({ week }: { week: ReportType }) {
   return (
-    <div role="table" aria-label="Best rounds" className="flex min-h-0 flex-col px-5 pt-1.5 pb-1.5 card">
-      <div role="row" className={`${BESTS} h-8 shrink-0 text-[13px] whitespace-nowrap text-muted-foreground`}>
-        {["Best rounds", "Rounds", "Week", "Week before"].map((name) => (
-          <span key={name} role="columnheader">
-            {name}
-          </span>
+    <div role="table" aria-label="Best rounds" className="@container min-h-44 px-5 pt-1.5 pb-2.5 card">
+      <div className="grid gap-x-8 @[620px]:grid-cols-2">
+        {week.games.slice(0, 2).map(({ game }, column) => (
+          <div key={game} role="row" className={`${BESTS} h-8 text-[13px] text-muted-foreground ${column ? "@max-[620px]:hidden" : ""}`}>
+            {["Best rounds", "Rounds", "Week", "Week before"].map((name) => (
+              <span key={name} role="columnheader">
+                {name}
+              </span>
+            ))}
+          </div>
+        ))}
+        {week.games.length === 1 && <span className="@max-[620px]:hidden" />}
+        {week.games.map(({ game, level, rounds, best }) => (
+          <div key={game} role="row" className={`${BESTS} h-9 print:break-inside-avoid`}>
+            <span role="cell" className="flex items-center gap-2">
+              <GameIcon game={game} className="size-5" />
+              {GAMES[game].name}
+              {game === "rings" && <span className="text-muted-foreground">{range(level)}</span>}
+            </span>
+            <span role="cell">{rounds.now}</span>
+            <span role="cell" className="font-semibold">
+              {best.now ? brief(best.now) : "-"}
+            </span>
+            <span role="cell">{best.before ? brief(best.before) : "-"}</span>
+          </div>
         ))}
       </div>
-      {week.games.map(({ game, level, rounds, best }) => (
-        <div key={game} role="row" className={`${BESTS} max-h-11 min-h-6 flex-1 last:border-0`}>
-          <span role="cell" className="flex items-center gap-2 whitespace-nowrap">
-            <GameIcon game={game} className="size-4 text-mark" />
-            {GAMES[game].name}
-            {game === "rings" && <span className="text-muted-foreground">{range(level)}</span>}
-          </span>
-          <span role="cell">{rounds.now}</span>
-          <span role="cell" className="font-semibold">
-            {best.now ? score(best.now) : "-"}
-          </span>
-          <span role="cell">{best.before ? score(best.before) : "-"}</span>
-        </div>
-      ))}
-      {!week.games.length && <span className="grid flex-1 place-items-center pb-6 font-medium">No rounds in these weeks</span>}
+      {!week.games.length && <span className="grid h-40 place-items-center font-medium">No rounds in these weeks</span>}
     </div>
   )
 }
@@ -210,14 +216,14 @@ function Parts({ week: { parts } }: { week: ReportType }) {
   const highest = Math.max(...(parts ?? []).map(({ index }) => index), 1)
   return (
     <div className="flex min-h-0 flex-col px-5 pt-3.5 pb-3 card">
-      <span className="flex h-6 justify-between text-[13px] text-muted-foreground">
+      <span className="flex h-6 justify-between gap-2 text-[13px] whitespace-nowrap text-muted-foreground">
         <span>Best time of day</span>
-        {parts && <span>100 is your average</span>}
+        {parts && <span>Average 100</span>}
       </span>
       {parts ? (
         <ul className="grid flex-1 items-center print:min-h-36">
           {parts.map(({ rounds, index }, part) => (
-            <li key={part} title={DAY_PARTS[part]!.hours} className="grid grid-cols-[76px_1fr] items-center">
+            <li key={part} title={DAY_PARTS[part]!.hours} className="grid grid-cols-[76px_1fr] items-center print:break-inside-avoid">
               <span>{DAY_PARTS[part]!.name}</span>
               {rounds ? (
                 <span className="flex items-center gap-2">

@@ -13,7 +13,7 @@ use windows::{
             WindowsAndMessaging::{
                 FindWindowW, GetWindowLongPtrW, IsHungAppWindow, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT,
                 GWL_EXSTYLE, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, WINDOWPOS, WM_WINDOWPOSCHANGING,
-                WS_EX_TOOLWINDOW,
+                WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
             },
         },
     },
@@ -103,6 +103,24 @@ pub fn end_if_stuck(window: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Takes a window out of Alt+Tab. Only lasts once the window is shown, since showing it sets its styles again.
+pub fn leave_alt_tab(window: &WebviewWindow) -> tauri::Result<()> {
+    let handle = window.hwnd()?;
+    // SAFETY: the handle belongs to a live window, and only its styles change.
+    unsafe {
+        let style = GetWindowLongPtrW(handle, GWL_EXSTYLE);
+        let small = (style | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize);
+        SetWindowLongPtrW(handle, GWL_EXSTYLE, small);
+    }
+    Ok(())
+}
+
+/// The window of the desktop itself, or 0 while there is none. Another one comes when Explorer starts again.
+pub fn desktop() -> isize {
+    // SAFETY: only looks for a window.
+    unsafe { FindWindowW(w!("Progman"), None) }.unwrap_or_default().0 as isize
+}
+
 /// Puts the widget on the desktop, below every window and above the wallpaper.
 pub fn place_widget(window: &WebviewWindow, middle: Option<(i32, i32)>) -> Result<(), Box<dyn Error>> {
     let monitors = window.available_monitors()?;
@@ -119,15 +137,12 @@ pub fn place_widget(window: &WebviewWindow, middle: Option<(i32, i32)>) -> Resul
     // Upper right at first: desktop icons fill up from the left.
     let (x, y) = fit(middle.unwrap_or((area.x + area.width, area.y)), (width, height), scaled(EDGE), area);
 
+    leave_alt_tab(window)?;
     let handle = window.hwnd()?;
     // SAFETY: the handle belongs to a live window, and Windows owns the region once it is set.
     unsafe {
         // Owned by the desktop, the widget also stays when "Show desktop" (Win+D) hides every window.
-        let desktop = FindWindowW(w!("Progman"), None).unwrap_or_default();
-        SetWindowLongPtrW(handle, GWLP_HWNDPARENT, desktop.0 as isize);
-        // Keeps it out of Alt+Tab.
-        let style = GetWindowLongPtrW(handle, GWL_EXSTYLE);
-        SetWindowLongPtrW(handle, GWL_EXSTYLE, style | WS_EX_TOOLWINDOW.0 as isize);
+        SetWindowLongPtrW(handle, GWLP_HWNDPARENT, desktop());
         SetWindowPos(handle, None, x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER)?;
         // Cut to its round ends, so icons beside them can be clicked.
         SetWindowRgn(handle, Some(CreateRoundRectRgn(0, 0, width + 1, height + 1, height, height)), true);

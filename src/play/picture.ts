@@ -1,4 +1,4 @@
-// Paints a landscape for Align, a different one for every board. 0, 0 is the middle, 230 the radius.
+// Paints a landscape for Align, a different one for every board. 0, 0 is the middle.
 
 import { any, below, type Random } from "@/lib/rules/luck"
 
@@ -21,6 +21,8 @@ const LIGHTS: Colors[] = [
 ]
 const SAILS = ["#e5533d", "#ffc83d", "#ffffff", "#e64980"]
 const FULL = 2 * Math.PI
+/** The width and height of the picture. */
+export const PAINTED = 460
 
 export function paint(c: CanvasRenderingContext2D, random: Random): void {
   const colors = any(LIGHTS, random)

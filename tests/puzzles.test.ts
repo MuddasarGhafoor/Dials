@@ -1,8 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import * as align from "../src/lib/rules/align.ts"
+import * as arrows from "../src/lib/rules/arrows.ts"
+import * as belt from "../src/lib/rules/belt.ts"
 import { seeded } from "../src/lib/rules/luck.ts"
 import * as path from "../src/lib/rules/path.ts"
+import * as pour from "../src/lib/rules/pour.ts"
 import * as stars from "../src/lib/rules/stars.ts"
 
 /** A year of daily boards. */
@@ -68,5 +71,59 @@ test("align: no board starts solved, and turning from the outside in solves ever
     assert.ok(align.isWhole(turned))
   }
   assert.deepEqual(align.turnRing([0, 0, 0, 0, 0], 1, 30), [0, 30, -30, 0, 0])
-  assert.deepEqual([0, 59, 61, 100, 212, 213].map(align.ringAt), [4, 4, 3, 2, 0, -1])
+  assert.deepEqual([0, 42, 43, 80, 148, 149].map(align.ringAt), [4, 4, 3, 2, 0, -1])
+})
+
+test("arrows: every board can be emptied, whichever free arrow goes first", () => {
+  for (const day of DAYS.slice(0, 80)) {
+    const random = seeded(day)
+    for (const across of arrows.BOARDS) {
+      let left = arrows.makeArrows(across, random)
+      const squares = left.flatMap(({ squares }) => squares.map(([x, y]) => y * across + x))
+      assert.equal(new Set(squares).size, squares.length, "arrows share a square")
+      assert.ok(squares.length > across * across * 0.6, `only ${squares.length} of ${across * across} squares are used`)
+      while (left.length) {
+        const free = left.filter((arrow) => arrows.isFree(arrow, left, across))
+        assert.ok(free.length, "no arrow can leave")
+        const goes = free[Math.floor(random() * free.length)]
+        left = left.filter((arrow) => arrow !== goes)
+      }
+    }
+  }
+})
+
+test("pour: every deal can be sorted, and no water is lost on the way", () => {
+  for (const day of DAYS.slice(0, 120)) {
+    let glasses = pour.mixGlasses(seeded(day))
+    const all = glasses.flat().toSorted().join("")
+    assert.equal(all.length, pour.COLORS * pour.FULL)
+    for (const [from, to] of pour.sortGlasses(glasses)!) {
+      assert.ok(pour.canPour(glasses, from, to))
+      glasses = pour.pour(glasses, from, to)
+      assert.equal(glasses.flat().toSorted().join(""), all)
+      assert.ok(glasses.every((glass) => glass.length <= pour.FULL))
+    }
+    assert.ok(pour.isSorted(glasses))
+  }
+})
+
+test("belt: every picture can be cleared, whatever order the shooters go in", () => {
+  for (const day of DAYS.slice(0, 40)) {
+    const random = seeded(day)
+    const pictures = belt.pickPictures(random)
+    assert.equal(new Set(pictures).size, belt.PICTURES)
+    for (const picture of pictures) {
+      const game = belt.startBelt(picture, random)
+      assert.ok(game.squares.length >= 50, `only ${game.squares.length}`)
+      assert.equal(game.rows.flat().reduce((sum, { shots }) => sum + shots, 0), game.squares.length, "a shot for every square")
+      let seconds = 0
+      while (game.squares.length) {
+        belt.sendOff(game, Math.floor(random() * belt.ROWS))
+        belt.stepBelt(game, 1 / 60)
+        seconds += 1 / 60
+        assert.ok(seconds < 180, `${game.squares.length} squares of picture ${picture} are still there`)
+      }
+      assert.ok(game.rows.flat().length + game.riders.length <= 1, "nobody is left waiting")
+    }
+  }
 })

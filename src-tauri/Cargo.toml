@@ -1,6 +1,6 @@
 [package]
 name = "dials"
-version = "0.3.0"
+version = "0.4.0"
 description = "A desktop widget with a short focus game for every day"
 edition = "2021"
 license = "MIT"

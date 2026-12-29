@@ -5,7 +5,9 @@ import { dayText, timeText, whole } from "@/lib/words"
 
 /** Only the latest rounds are drawn. */
 const SHOWN = 30
-const EDGE = { top: 14, right: 38, bottom: 24, left: 30 }
+const EDGE = { top: 14, bottom: 24 }
+/** The width of one digit. */
+const DIGIT = 8
 
 /** A round number at or above the highest value, split into whole steps. */
 export function scale(highest: number): { top: number; step: number } {
@@ -13,7 +15,14 @@ export function scale(highest: number): { top: number; step: number } {
   return { top: Math.max(step, Math.ceil(highest / step) * step), step }
 }
 
-export const steps = (top: number, step: number): number[] => Array.from({ length: top / step + 1 }, (_, i) => i * step)
+/** The same for percentages, which are often all close to 100, so the scale does not start at 0. */
+function percentScale(lowest: number): { top: number; step: number; from: number } {
+  const step = [1, 2, 5, 10].find((size) => 100 - lowest <= size * 4) ?? 25
+  return { top: 100, step, from: 100 - step * 4 }
+}
+
+export const steps = (top: number, step: number, from = 0): number[] =>
+  Array.from({ length: (top - from) / step + 1 }, (_, i) => from + i * step)
 
 /** The size of an element, kept up to date. */
 export function useSize() {
@@ -37,15 +46,17 @@ export function Trend({ game, rounds }: { game: Game; rounds: Round[] }) {
   const values = shown.map(charted)
   const last = shown.length - 1
 
-  const { top, step } = scale(Math.max(...values, 1))
-  const inside = { width: width - EDGE.left - EDGE.right, height: height - EDGE.top - EDGE.bottom }
-  const x = (index: number) => EDGE.left + (last ? (index / last) * inside.width : inside.width / 2)
-  const y = (value: number) => EDGE.top + inside.height * (1 - value / top)
+  const { top, step, from } = GAMES[game].unit === "%" ? percentScale(Math.min(...values)) : { ...scale(Math.max(...values, 1)), from: 0 }
+  const left = 12 + String(top).length * DIGIT
+  const right = 20 + String(whole(values[last]!)).length * DIGIT
+  const inside = { width: width - left - right, height: height - EDGE.top - EDGE.bottom }
+  const x = (index: number) => left + (last ? (index / last) * inside.width : inside.width / 2)
+  const y = (value: number) => EDGE.top + inside.height * (1 - (value - from) / (top - from))
   const at = pointed !== null && pointed <= last ? pointed : null
   const everyDot = shown.length <= 12
 
   const point = (event: PointerEvent<HTMLDivElement>) => {
-    const along = (event.clientX - event.currentTarget.getBoundingClientRect().left - EDGE.left) / inside.width
+    const along = (event.clientX - event.currentTarget.getBoundingClientRect().left - left) / inside.width
     setPointed(Math.round(Math.min(1, Math.max(0, along)) * last))
   }
   const walk = (event: KeyboardEvent) => {
@@ -69,10 +80,10 @@ export function Trend({ game, rounds }: { game: Game; rounds: Round[] }) {
     >
       {width > 0 && (
         <svg width={width} height={height} className="absolute inset-0 fill-muted-foreground text-xs">
-          {steps(top, step).map((value) => (
+          {steps(top, step, from).map((value) => (
             <g key={value}>
-              <line x1={EDGE.left} x2={width - EDGE.right} y1={y(value)} y2={y(value)} className="stroke-border" />
-              <text x={EDGE.left - 10} y={y(value) + 4} textAnchor="end">
+              <line x1={left} x2={width - right} y1={y(value)} y2={y(value)} className="stroke-border" />
+              <text x={left - 10} y={y(value) + 4} textAnchor="end">
                 {value}
               </text>
             </g>

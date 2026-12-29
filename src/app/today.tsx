@@ -32,12 +32,13 @@ export function Today({ rounds, settings, now, change }: PageProps) {
           : null
 
   return (
-    <Page title="Today" controls={next === "rings" && <LevelPicker level={level} onChange={(level) => change({ level })} />}>
+    <Page title="Today" tall controls={next === "rings" && <LevelPicker level={level} onChange={(level) => change({ level })} />}>
       <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1.5fr)_auto] gap-3">
         <div className="grid min-h-0 grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-3">
           <div className="grid min-h-0 place-items-center p-4 card [container-type:size]">
             <RestingDial key={level} level={level} className="w-[min(100cqw,100cqh)]">
               <div className="grid justify-items-center gap-2.5">
+                <GameIcon game={next} className="size-11 @max-[320px]:hidden" />
                 <span className="grid">
                   <span className="text-xl font-semibold tracking-tight">{GAMES[next].name}</span>
                   <span>{next === "rings" ? range(level) : dailyOpen(rounds, next, now) ? "Daily puzzle" : null}</span>
@@ -77,35 +78,36 @@ export function Today({ rounds, settings, now, change }: PageProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-9 gap-1 p-2 card">
-          {GAME_LIST.map((game) => {
-            const isPuzzle = GAMES[game].kind === "puzzle"
-            const isOpen = dailyOpen(rounds, game, now)
-            const top = bestOf(game)
-            return (
-              <button
-                key={game}
-                type="button"
-                title={GAMES[game].rule}
-                onClick={() => void openPlay(game)}
-                className="grid justify-items-center gap-1 rounded-xl py-3 outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="relative grid size-11 place-items-center rounded-full bg-secondary text-mark">
-                  <GameIcon game={game} className="size-5.5" />
-                  {isPuzzle && (
-                    <span
-                      title={isOpen ? "Daily puzzle" : "Daily puzzle solved"}
-                      className={`absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full text-white ${isOpen ? "scale-65 bg-primary" : "bg-good"}`}
-                    >
-                      {!isOpen && <Check className="size-3" strokeWidth={3.5} />}
-                    </span>
-                  )}
-                </span>
-                <span className="font-semibold">{GAMES[game].name}</span>
-                <span className="text-[13px] whitespace-nowrap text-muted-foreground">{top ? score(top) : "New"}</span>
-              </button>
-            )
-          })}
+        <div className="@container card">
+          <div className="grid grid-cols-9 p-2 @[640px]:grid-cols-13">
+            {GAME_LIST.map((game) => {
+              const isPuzzle = GAMES[game].kind === "puzzle"
+              const isOpen = dailyOpen(rounds, game, now)
+              const top = bestOf(game)
+              return (
+                <button
+                  key={game}
+                  type="button"
+                  title={`${GAMES[game].rule}\n${top ? `Best ${score(top)}` : "Not played yet"}`}
+                  onClick={() => void openPlay(game)}
+                  className="grid justify-items-center gap-1 rounded-xl py-2 outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="relative">
+                    <GameIcon game={game} className="size-10" />
+                    {isPuzzle && (
+                      <span
+                        title={isOpen ? "Daily puzzle" : "Daily puzzle solved"}
+                        className={`absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full text-white ring-2 ring-white ${isOpen ? "scale-65 bg-primary" : "bg-good"}`}
+                      >
+                        {!isOpen && <Check className="size-3" strokeWidth={3.5} />}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-[13px] font-medium">{GAMES[game].name}</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
     </Page>

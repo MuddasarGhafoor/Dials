@@ -61,23 +61,46 @@ export function clock(ms: number): string {
   return minutes ? `${minutes}:${seconds.padStart(4, "0")}` : `${seconds} s`
 }
 
+/** 13,480 */
+export const grouped = (count: number): string => count.toLocaleString("en-US")
+
+/** Percentages are saved in tenths. */
+const percent = (tenths: number): string => (tenths === 1000 ? "100%" : `${(tenths / 10).toFixed(1)}%`)
+
 /** What a round reached: its time once cleared, else how far it got. */
 export function score({ game, cleared, ms, found, level }: Round): string {
   if (cleared) return clock(ms)
-  const unit = GAMES[game].unit
-  return unit ? plural(found, ...unit) : `${found} of ${level}`
+  const { unit } = GAMES[game]
+  return !unit ? `${found} of ${level}` : unit === "%" ? percent(found) : plural(found, ...unit)
+}
+
+/** The same without its unit, where there is little room. */
+export const brief = ({ game, cleared, ms, found }: Round): string =>
+  cleared ? clock(ms) : GAMES[game].unit === "%" ? percent(found) : grouped(found)
+
+/** What a round lacked to be the best one, if that was not much. */
+export function nearMiss(round: Round, top: Round): string | undefined {
+  if (round.cleared !== top.cleared) return
+  const [own, highest] = round.cleared ? [top.ms, round.ms] : [round.found, top.found]
+  if (own === highest) return "Same as your best"
+  if (highest - own > Math.max(round.cleared ? 0 : 2, highest * 0.12)) return
+  const unit = GAMES[round.game].unit
+  if (round.cleared) return `Only ${clock(highest - own)} behind your best`
+  const lacks = highest - own
+  return `Only ${unit === "%" ? percent(lacks) : unit && unit[0] !== unit[1] ? plural(lacks, ...unit) : lacks} short of your best`
 }
 
 /** The value a game's chart shows for a round. */
 export const charted = (round: Round): number =>
-  round.game === "rings" ? pace(round) : round.cleared ? round.ms / 1000 : round.found
+  round.game === "rings" ? pace(round) : round.cleared ? round.ms / 1000 : GAMES[round.game].unit === "%" ? round.found / 10 : round.found
 
 /** That value for several rounds together, in words. */
 export function averageText(game: Game, rounds: Round[]): string {
   if (!rounds.length) return "-"
   const value = average(rounds.map(charted))
   if (game === "rings") return String(Math.round(value))
-  return GAMES[game].unit ? value.toFixed(1) : clock(value * 1000)
+  const { unit } = GAMES[game]
+  return unit === "%" ? percent(value * 10) : unit ? value.toFixed(1) : clock(value * 1000)
 }
 
-export const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`
+export const plural = (count: number, one: string, many = `${one}s`): string => `${grouped(count)} ${count === 1 ? one : many}`

@@ -20,6 +20,8 @@ export interface Settings {
   paused: string | null
   theme: Theme
   level: Level
+  /** Whether the games play notes. */
+  sound: boolean
 }
 
 export const MAX_GOAL = 10
@@ -34,12 +36,13 @@ export const DEFAULTS: Settings = {
   paused: null,
   theme: "auto",
   level: 25,
+  sound: true,
 }
 
 /** Takes whatever is saved and falls back to the defaults for anything missing or odd. */
 export function readSettings(saved: unknown): Settings {
   const found = (typeof saved === "object" && saved ? saved : {}) as Partial<Record<keyof Settings, unknown>>
-  const { goal, off, days, every, times, paused, theme, level } = found
+  const { goal, off, days, every, times, paused, theme, level, sound } = found
   return {
     goal: Number.isInteger(goal) && Number(goal) >= 1 && Number(goal) <= MAX_GOAL ? Number(goal) : DEFAULTS.goal,
     off: Array.isArray(off) ? off.filter(isGame) : DEFAULTS.off,
@@ -52,6 +55,7 @@ export function readSettings(saved: unknown): Settings {
     paused: typeof paused === "string" ? paused : null,
     theme: theme === "light" || theme === "dark" ? theme : "auto",
     level: LEVELS.find((value) => value === level) ?? DEFAULTS.level,
+    sound: typeof sound === "boolean" ? sound : DEFAULTS.sound,
   }
 }
 

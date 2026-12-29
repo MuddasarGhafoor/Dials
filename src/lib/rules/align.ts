@@ -2,8 +2,8 @@
 
 import { below, type Random } from "./luck.ts"
 
-/** The outer edge of each ring on the 460 wide board, from the outside in. */
-export const EDGES = [212, 174, 136, 98, 60]
+/** The outer edge of each ring, from the outside in. */
+export const EDGES = [148, 121, 94, 68, 42]
 /** Rings come to rest at every 15 degrees. */
 export const REST = 15
 
