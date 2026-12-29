@@ -1,14 +1,16 @@
 import { ChevronLeft, ChevronRight, Download, FolderOpen } from "lucide-react"
 import { useState } from "react"
 import type { PageProps } from "@/app/app"
-import { scale, steps, Tip, useSize } from "@/app/pace-chart"
 import { Page } from "@/app/page"
+import { scale, steps, Tip, useSize } from "@/app/trend"
+import { GameIcon } from "@/components/game-icon"
 import { Button } from "@/components/ui/button"
-import { range, type Round } from "@/lib/game"
+import { GAMES } from "@/lib/games"
 import { saveReport, showReport } from "@/lib/native"
-import { addDays, startOfDay } from "@/lib/plan"
-import { clock, DAY_PARTS, plural } from "@/lib/stats"
-import { type Pair, report, type Report as ReportType, weekStart } from "@/lib/week"
+import { addDays, dayKey, startOfDay, weekStart } from "@/lib/plan"
+import { range } from "@/lib/rules/rings"
+import { DAY_PARTS, plural, score } from "@/lib/stats"
+import { type Pair, report, type Report as ReportType } from "@/lib/week"
 import { dayText, weekdayShort, whole } from "@/lib/words"
 
 type Saving = { state: "ready" } | { state: "saving" } | { state: "saved" } | { state: "failed"; why: string }
@@ -29,8 +31,7 @@ export function Report({ rounds, now }: PageProps) {
   const save = async () => {
     setSaving({ state: "saving" })
     try {
-      const day = [start.getFullYear(), start.getMonth() + 1, start.getDate()].map((part) => String(part).padStart(2, "0"))
-      await saveReport(`Dials report ${day.join("-")}`)
+      await saveReport(`Dials report ${dayKey(start)}`)
       setSaving({ state: "saved" })
     } catch (error) {
       setSaving({ state: "failed", why: String(error) })
@@ -66,10 +67,10 @@ export function Report({ rounds, now }: PageProps) {
   return (
     <Page title="Weekly report" controls={controls}>
       <h1 className="mb-5 hidden text-2xl font-semibold print:block">Dials, {title}</h1>
-      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)_minmax(0,1.15fr)] gap-3 print:grid-rows-[auto_240px_auto]">
+      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)_minmax(0,1.5fr)] gap-3 print:grid-rows-[auto_240px_auto]">
         <div className="grid grid-cols-3 gap-3">
           <Fact name="Rounds" pair={week.rounds} />
-          <Fact name="Cleared" pair={week.cleared} />
+          <Fact name="Minutes played" pair={week.minutes} />
           <Fact name="Days on goal" pair={week.goalDays} />
         </div>
         <DaysChart week={week} today={startOfDay(now)} />
@@ -174,56 +175,54 @@ function DaysChart({ week, today }: { week: ReportType; today: Date }) {
   )
 }
 
-const bestText = (round: Round | undefined) => (!round ? "-" : round.cleared ? clock(round.ms) : `${round.found} of ${round.level}`)
-const paceText = (value: number) => (value ? whole(value) : "-")
-
-const BESTS = "grid grid-cols-[1fr_1fr_1.1fr_0.9fr_0.8fr] items-center border-b [&>*+*]:text-right"
+const BESTS = "grid grid-cols-[1.7fr_0.8fr_1.1fr_1.1fr] items-center border-b [&>*+*]:text-right"
 
 function Bests({ week }: { week: ReportType }) {
   return (
-    <div role="table" aria-label="Best rounds" className="flex min-h-0 flex-col px-5 pt-2 pb-1.5 card">
-      <div role="row" className={`${BESTS} h-9 shrink-0 text-[13px] whitespace-nowrap text-muted-foreground`}>
-        {["Best rounds", "Week", "Week before", "A minute", "Before"].map((name) => (
+    <div role="table" aria-label="Best rounds" className="flex min-h-0 flex-col px-5 pt-1.5 pb-1.5 card">
+      <div role="row" className={`${BESTS} h-8 shrink-0 text-[13px] whitespace-nowrap text-muted-foreground`}>
+        {["Best rounds", "Rounds", "Week", "Week before"].map((name) => (
           <span key={name} role="columnheader">
             {name}
           </span>
         ))}
       </div>
-      {week.levels.map(({ level, best, pace }) => (
-        <div key={level} role="row" className={`${BESTS} max-h-12 min-h-9 flex-1 last:border-0`}>
-          <span role="cell">{range(level)}</span>
-          <span role="cell" className="font-semibold">
-            {bestText(best.now)}
+      {week.games.map(({ game, level, rounds, best }) => (
+        <div key={game} role="row" className={`${BESTS} max-h-11 min-h-6 flex-1 last:border-0`}>
+          <span role="cell" className="flex items-center gap-2 whitespace-nowrap">
+            <GameIcon game={game} className="size-4 text-mark" />
+            {GAMES[game].name}
+            {game === "rings" && <span className="text-muted-foreground">{range(level)}</span>}
           </span>
-          <span role="cell">{bestText(best.before)}</span>
+          <span role="cell">{rounds.now}</span>
           <span role="cell" className="font-semibold">
-            {paceText(pace.now)}
+            {best.now ? score(best.now) : "-"}
           </span>
-          <span role="cell">{paceText(pace.before)}</span>
+          <span role="cell">{best.before ? score(best.before) : "-"}</span>
         </div>
       ))}
-      {!week.levels.length && <span className="grid flex-1 place-items-center pb-6 font-medium">No rounds in these weeks</span>}
+      {!week.games.length && <span className="grid flex-1 place-items-center pb-6 font-medium">No rounds in these weeks</span>}
     </div>
   )
 }
 
 function Parts({ week: { parts } }: { week: ReportType }) {
-  const highest = Math.max(...(parts?.pace ?? []).map(({ pace }) => pace), 1)
+  const highest = Math.max(...(parts ?? []).map(({ index }) => index), 1)
   return (
     <div className="flex min-h-0 flex-col px-5 pt-3.5 pb-3 card">
       <span className="flex h-6 justify-between text-[13px] text-muted-foreground">
         <span>Best time of day</span>
-        {parts && <span>{range(parts.level)}, a minute</span>}
+        {parts && <span>100 is your average</span>}
       </span>
       {parts ? (
         <ul className="grid flex-1 items-center print:min-h-36">
-          {parts.pace.map(({ rounds, pace }, index) => (
-            <li key={index} title={DAY_PARTS[index]!.hours} className="grid grid-cols-[76px_1fr] items-center">
-              <span>{DAY_PARTS[index]!.name}</span>
+          {parts.map(({ rounds, index }, part) => (
+            <li key={part} title={DAY_PARTS[part]!.hours} className="grid grid-cols-[76px_1fr] items-center">
+              <span>{DAY_PARTS[part]!.name}</span>
               {rounds ? (
                 <span className="flex items-center gap-2">
-                  <i className="h-3.5 rounded-r-[4px] bg-mark" style={{ width: `calc((100% - 34px) * ${pace / highest})` }} />
-                  <b className={pace === highest ? "font-semibold" : "font-normal"}>{whole(pace)}</b>
+                  <i className="h-3.5 rounded-r-[4px] bg-mark" style={{ width: `calc((100% - 34px) * ${index / highest})` }} />
+                  <b className={index === highest ? "font-semibold" : "font-normal"}>{whole(index)}</b>
                 </span>
               ) : (
                 <span className="text-muted-foreground">-</span>

@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from "react"
-import type { Round } from "@/lib/game"
-import { clock, pace, plural } from "@/lib/stats"
+import { type Game, GAMES, type Round } from "@/lib/games"
+import { charted, plural, score } from "@/lib/stats"
 import { dayText, timeText, whole } from "@/lib/words"
 
 /** Only the latest rounds are drawn. */
@@ -29,22 +29,15 @@ export function useSize() {
   return [box, size] as const
 }
 
-export function PaceChart({ rounds }: { rounds: Round[] }) {
+/** How a game went over the latest rounds. */
+export function Trend({ game, rounds }: { game: Game; rounds: Round[] }) {
   const [box, { width, height }] = useSize()
   const [pointed, setPointed] = useState<number | null>(null)
   const shown = rounds.slice(-SHOWN)
-  const paces = shown.map(pace)
+  const values = shown.map(charted)
   const last = shown.length - 1
 
-  if (!shown.length) {
-    return (
-      <div ref={box} className="grid min-h-0 flex-1 place-items-center font-medium">
-        Your first round starts the chart
-      </div>
-    )
-  }
-
-  const { top, step } = scale(Math.max(...paces))
+  const { top, step } = scale(Math.max(...values, 1))
   const inside = { width: width - EDGE.left - EDGE.right, height: height - EDGE.top - EDGE.bottom }
   const x = (index: number) => EDGE.left + (last ? (index / last) * inside.width : inside.width / 2)
   const y = (value: number) => EDGE.top + inside.height * (1 - value / top)
@@ -67,7 +60,7 @@ export function PaceChart({ rounds }: { rounds: Round[] }) {
       ref={box}
       tabIndex={0}
       role="img"
-      aria-label={`Pace over ${plural(shown.length, "round")}, latest ${whole(paces[last]!)} numbers per minute. Every round is on the Rounds page.`}
+      aria-label={`${GAMES[game].chart} over ${plural(shown.length, "round")}, latest ${whole(values[last]!)}. Every round is in the table below.`}
       onPointerMove={point}
       onPointerLeave={() => setPointed(null)}
       onKeyDown={walk}
@@ -94,26 +87,24 @@ export function PaceChart({ rounds }: { rounds: Round[] }) {
           )}
           {at !== null && <line x1={x(at)} x2={x(at)} y1={EDGE.top} y2={height - EDGE.bottom} className="stroke-muted-foreground" />}
           <polyline
-            points={paces.map((value, index) => `${x(index)},${y(value)}`).join(" ")}
+            points={values.map((value, index) => `${x(index)},${y(value)}`).join(" ")}
             className="fill-none stroke-mark stroke-2 [stroke-linejoin:round]"
           />
-          {paces.map(
+          {values.map(
             (value, index) =>
               (everyDot || index === last || index === at) && (
                 <circle key={index} cx={x(index)} cy={y(value)} r={4.5} className="fill-mark" />
               ),
           )}
-          <text x={x(last) + 11} y={y(paces[last]!) + 5} className="fill-foreground text-sm font-semibold">
-            {whole(paces[last]!)}
+          <text x={x(last) + 11} y={y(values[last]!) + 5} className="fill-foreground text-sm font-semibold">
+            {whole(values[last]!)}
           </text>
         </svg>
       )}
       {at !== null && (
-        <Tip x={x(at)} y={y(paces[at]!)} width={width}>
-          <strong className="font-semibold">{whole(paces[at]!)} per minute</strong>
-          <span className="text-muted-foreground">
-            {shown[at]!.found} of {shown[at]!.level} in {clock(shown[at]!.ms)}
-          </span>
+        <Tip x={x(at)} y={y(values[at]!)} width={width}>
+          <strong className="font-semibold">{score(shown[at]!)}</strong>
+          {game === "rings" && <span className="text-muted-foreground">{whole(values[at]!)} per minute</span>}
           <span className="text-muted-foreground">
             {dayText(shown[at]!.at)}, {timeText(shown[at]!.at)}
           </span>

@@ -3,8 +3,9 @@
 
 import "@/styles.css"
 import "@/lib/theme"
-import { closeWindow, loadSettings, openPlay, peek } from "@/lib/native"
-import { GAMES, gameOn } from "@/lib/plan"
+import { GAMES } from "@/lib/games"
+import { closeWindow, loadRounds, loadSettings, openPlay, peek, remindLater } from "@/lib/native"
+import { nextGame } from "@/lib/plan"
 
 interface Look {
   /** How far across the screen, from 0 to 1. */
@@ -79,17 +80,17 @@ addEventListener("contextmenu", (event) => event.preventDefault())
 addEventListener("pointerdown", (event) => {
   if (clicked || event.button !== 0) return
   clicked = true
-  void openPlay()
+  void ((event.target as Element).closest("#later") ? remindLater() : openPlay())
 })
 
 try {
-  const [settings] = await Promise.all([loadSettings(), document.fonts.load('600 14px "Inter Variable"')])
-  bubble.firstElementChild!.textContent = `Time for ${GAMES[gameOn(settings, new Date()) ?? "rings"]}`
+  const [settings, rounds] = await Promise.all([loadSettings(), loadRounds(), document.fonts.load('600 14px "Inter Variable"')])
+  bubble.firstElementChild!.textContent = `Time for ${GAMES[nextGame(rounds, settings)].name}`
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches
   for (const look of calm ? LOOKS.slice(-1) : LOOKS) {
     if (clicked) break
     draw(look, 0)
-    await peek(look.spot, look.risen)
+    await peek(look.spot, look.risen ? bubble.offsetWidth : 0)
     await play(look)
   }
 } finally {

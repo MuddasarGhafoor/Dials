@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react"
 import { Dial } from "@/lib/dial"
-import { type Level, makeRings, ringCount, scatter } from "@/lib/game"
+import { type Level, makeRings, ringCount, scatter } from "@/lib/rules/rings"
 import { onThemeChange } from "@/lib/theme"
 
 /** The middle of the resting dial, which holds its content. */
@@ -20,7 +20,7 @@ export function RestingDial({ level, children, className = "" }: Props) {
 
   useEffect(() => {
     const dial = new Dial(canvas.current!)
-    const cells = scatter(level)
+    const cells = scatter(level, Math.random)
     const rings = makeRings(ringCount(level), HUB)
     const calm = matchMedia("(prefers-reduced-motion: reduce)")
     let turned = 0

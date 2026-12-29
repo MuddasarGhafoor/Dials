@@ -15,9 +15,9 @@ pub struct Round {
     pub game: String,
     /// When the round ended, in milliseconds since 1970.
     pub at: u64,
-    /// The largest number on the rings.
+    /// The largest number on the rings, 1 in the other games.
     pub level: u32,
-    /// How many numbers were found, in order.
+    /// How many numbers, dots, steps, hits, words or sums.
     pub found: u32,
     /// How long the round took.
     pub ms: u32,
@@ -25,13 +25,19 @@ pub struct Round {
     pub cleared: bool,
     /// The daily goal at that time, so changing it later leaves past days as they were.
     pub goal: u32,
+    /// The day whose puzzle this was, such as "2026-12-29".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily: Option<String>,
 }
 
-/// The middle of the widget in physical pixels, and whether it was put away.
+/// The middle of the widget in physical pixels, whether it was put away,
+/// and whether starting with Windows was turned off in Dials.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     pub middle: Option<(i32, i32)>,
     pub hidden: bool,
+    #[serde(default)]
+    pub stay_off: bool,
 }
 
 const ROUNDS: &str = "rounds.jsonl";
@@ -114,7 +120,15 @@ mod tests {
             mistakes: 1,
             cleared: found == 25,
             goal: 3,
+            daily: None,
         }
+    }
+
+    #[test]
+    fn a_place_from_an_older_version_still_loads() {
+        let dir = temp_dir("older");
+        write_whole(&dir, PLACE, r#"{"middle":[1782,59],"hidden":true}"#).unwrap();
+        assert_eq!(load_place(&dir), Some(Place { middle: Some((1782, 59)), hidden: true, stay_off: false }));
     }
 
     #[test]
@@ -154,7 +168,7 @@ mod tests {
         save_settings(&dir, &json!({ "goal": 3 })).unwrap();
         save_settings(&dir, &json!({ "goal": 5 })).unwrap();
         assert_eq!(load_settings(&dir), Some(json!({ "goal": 5 })));
-        let place = Place { middle: Some((-300, 450)), hidden: true };
+        let place = Place { middle: Some((-300, 450)), hidden: true, stay_off: false };
         save_place(&dir, place).unwrap();
         assert_eq!(load_place(&dir), Some(place));
         fs::remove_dir_all(dir).unwrap();

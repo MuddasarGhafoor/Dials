@@ -1,7 +1,7 @@
 // What both windows share: rounds and settings, kept in step through the Windows side.
 
 import { useEffect, useState } from "react"
-import type { Round } from "./game.ts"
+import type { Round } from "./games.ts"
 import { loadRounds, loadSettings, onChange, saveSettings } from "./native.ts"
 import { DEFAULTS, type Settings } from "./plan.ts"
 

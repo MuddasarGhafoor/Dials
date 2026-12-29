@@ -1,6 +1,6 @@
 // What the saved rounds add up to. Nothing here touches the page.
 
-import type { Round } from "./game.ts"
+import { alike, type Game, GAMES, type Round } from "./games.ts"
 
 /** Numbers found per minute, which compares cleared rounds with ones that ran out of time. */
 export const pace = (round: Round): number => (round.ms > 0 ? round.found / (round.ms / 60_000) : 0)
@@ -32,10 +32,24 @@ export function dayPart(hour: number): number {
   return index === -1 ? DAY_PARTS.length - 1 : index
 }
 
-export function paceByDayPart(rounds: Round[]): { rounds: number; pace: number }[] {
-  return DAY_PARTS.map((_, index) => {
-    const paces = rounds.filter((round) => dayPart(new Date(round.at).getHours()) === index).map(pace)
-    return { rounds: paces.length, pace: average(paces) }
+/** How well a round went. Only comparable with rounds alike. */
+const quality = (round: Round): number =>
+  round.game === "rings" ? pace(round) : round.cleared ? 60_000 / Math.max(1, round.ms) : round.found
+
+/**
+ * How rounds went in each part of the day, where 100 is the average of all rounds alike.
+ * That way different games can be put together.
+ */
+export function byDayPart(rounds: Round[], all: Round[]): { rounds: number; index: number }[] {
+  const averages = new Map<string, number>()
+  const index = (round: Round): number => {
+    const key = `${round.game} ${round.level}`
+    if (!averages.has(key)) averages.set(key, average(alike(all, round.game, round.level).map(quality)))
+    return averages.get(key) ? (quality(round) / averages.get(key)!) * 100 : 100
+  }
+  return DAY_PARTS.map((_, part) => {
+    const found = rounds.filter((round) => dayPart(new Date(round.at).getHours()) === part)
+    return { rounds: found.length, index: average(found.map(index)) }
   })
 }
 
@@ -45,6 +59,25 @@ export function clock(ms: number): string {
   const minutes = Math.floor(tenths / 600)
   const seconds = ((tenths % 600) / 10).toFixed(1)
   return minutes ? `${minutes}:${seconds.padStart(4, "0")}` : `${seconds} s`
+}
+
+/** What a round reached: its time once cleared, else how far it got. */
+export function score({ game, cleared, ms, found, level }: Round): string {
+  if (cleared) return clock(ms)
+  const unit = GAMES[game].unit
+  return unit ? plural(found, ...unit) : `${found} of ${level}`
+}
+
+/** The value a game's chart shows for a round. */
+export const charted = (round: Round): number =>
+  round.game === "rings" ? pace(round) : round.cleared ? round.ms / 1000 : round.found
+
+/** That value for several rounds together, in words. */
+export function averageText(game: Game, rounds: Round[]): string {
+  if (!rounds.length) return "-"
+  const value = average(rounds.map(charted))
+  if (game === "rings") return String(Math.round(value))
+  return GAMES[game].unit ? value.toFixed(1) : clock(value * 1000)
 }
 
 export const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`

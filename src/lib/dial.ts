@@ -1,6 +1,6 @@
 // Draws the disc: the rings, the numbers on them and the time left around the edge.
 
-import { type Cell, position, RIM, type Ring } from "./game.ts"
+import { type Cell, position, RIM, type Ring } from "./rules/rings.ts"
 
 export interface View {
   rings: Ring[]

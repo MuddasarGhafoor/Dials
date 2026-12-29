@@ -28,11 +28,24 @@
   --color-mark: var(--mark);
   --color-good: var(--good);
   --color-past: var(--past);
+  --animate-shake: shake 0.35s;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 14px;
   --radius-2xl: 18px;
+}
+
+@keyframes shake {
+  25% {
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+  75% {
+    transform: translateX(-3px);
+  }
 }
 
 /* The glass: see-through panels with a bright edge, over the wallpaper drawn by `components/backdrop.tsx`. */
@@ -62,6 +75,15 @@
   --ring-edge: rgb(255 255 255 / 50%);
   --hub: rgb(255 255 255 / 42%);
   --found: rgb(0 0 0 / 24%);
+  --right: #147a36;
+
+  /* The six colors of a Stars board. */
+  --zone-1: #ffc9d2;
+  --zone-2: #c6dcff;
+  --zone-3: #c9efcd;
+  --zone-4: #ffe5a8;
+  --zone-5: #ddd0ff;
+  --zone-6: #bdecef;
 }
 
 .dark {
@@ -89,6 +111,14 @@
   --ring-edge: rgb(255 255 255 / 16%);
   --hub: rgb(0 0 0 / 20%);
   --found: rgb(255 255 255 / 28%);
+  --right: #30d158;
+
+  --zone-1: #7a3443;
+  --zone-2: #2b4c80;
+  --zone-3: #2c6338;
+  --zone-4: #6e5518;
+  --zone-5: #513f86;
+  --zone-6: #1f6166;
 }
 
 @layer base {

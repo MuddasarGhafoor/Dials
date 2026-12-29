@@ -1,28 +1,14 @@
 // The rules and geometry of the rotating rings. Nothing here touches the page.
 // Lengths are fractions of the disc's radius, so the same round can be drawn at any size.
 
+import { shuffle } from "./luck.ts"
+
 export const LEVELS = [25, 50, 75, 100] as const
 export type Level = (typeof LEVELS)[number]
 
 export const TIME_LIMIT = 90_000
 
 export const range = (level: number): string => `1 to ${level}`
-
-/** One finished round, as it is saved. */
-export interface Round {
-  /** Which game it was, such as "rings". */
-  game: string
-  /** When it ended, in milliseconds since 1970. */
-  at: number
-  /** The largest number on the rings. */
-  level: number
-  found: number
-  ms: number
-  mistakes: number
-  cleared: boolean
-  /** The daily goal at that time, so changing it later leaves past days as they were. */
-  goal: number
-}
 
 export interface Ring {
   inner: number
@@ -58,14 +44,6 @@ export function makeRings(count: number, hub: number): Ring[] {
     const mid = outer - width / 2
     return { inner: outer - width, outer, mid, spin: ((index % 2 === 0 ? -1 : 1) * SPEED) / mid }
   })
-}
-
-function shuffle<T>(items: T[], random: () => number): T[] {
-  for (let i = items.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1))
-    ;[items[i], items[j]] = [items[j]!, items[i]!]
-  }
-  return items
 }
 
 /** Shares the numbers out by ring length, so the spacing is similar everywhere. */

@@ -15,14 +15,15 @@ use windows::Win32::{
 };
 
 /// Logical pixels, also in `remind.html`. The hands reach a little over the taskbar.
-const SIZE: (f64, f64) = (190.0, 104.0);
+const SIZE: (f64, f64) = (250.0, 104.0);
 const OVER: f64 = 8.0;
 /// The part around the dial that takes clicks, from the bottom up: only looking over the edge, or fully up.
 const DIAL_WIDTH: f64 = 60.0;
 const PEEKING: f64 = 36.0;
 const RISEN: f64 = 56.0;
-/// The bubble ends this far above the bottom.
+/// The bubble ends this far above the bottom, and its shadow needs some room on both sides.
 const BUBBLE: f64 = 48.0;
+const SHADOW: f64 = 12.0;
 
 /// "here", "busy" with something in full screen, or "away" while the computer is locked.
 pub fn attention() -> &'static str {
@@ -35,8 +36,9 @@ pub fn attention() -> &'static str {
 }
 
 /// Puts the reminder on the upper edge of the taskbar, `spot` of the way across the main screen.
+/// `bubble` is how wide its bubble is, or 0 while it only looks over the edge.
 /// It never takes the keyboard, and clicks beside the dial go to whatever is below.
-pub fn place(window: &WebviewWindow, spot: f64, risen: bool) -> Result<(), Box<dyn Error>> {
+pub fn place(window: &WebviewWindow, spot: f64, bubble: f64) -> Result<(), Box<dyn Error>> {
     let Some(monitor) = window.primary_monitor()? else {
         return Ok(());
     };
@@ -47,13 +49,15 @@ pub fn place(window: &WebviewWindow, spot: f64, risen: bool) -> Result<(), Box<d
     let y = area.y + area.height + scaled(OVER) - height;
 
     let handle = window.hwnd()?;
+    let risen = bubble > 0.0;
     let half = scaled(DIAL_WIDTH / 2.0);
     let top = height - scaled(if risen { RISEN } else { PEEKING });
     // SAFETY: the handle belongs to a live window, and Windows owns the region once it is set.
     unsafe {
         let shape = CreateRectRgn(width / 2 - half, top, width / 2 + half, height);
         if risen {
-            let bubble = CreateRectRgn(0, 0, width, height - scaled(BUBBLE));
+            let half = scaled(bubble / 2.0 + SHADOW);
+            let bubble = CreateRectRgn(width / 2 - half, 0, width / 2 + half, height - scaled(BUBBLE));
             CombineRgn(Some(shape), Some(shape), Some(bubble), RGN_OR);
             let _ = DeleteObject(bubble.into());
         }

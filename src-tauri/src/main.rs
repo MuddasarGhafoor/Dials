@@ -22,6 +22,7 @@ use tauri::{
     Wry,
 };
 use tauri_plugin_autostart::ManagerExt;
+use windows_registry::CURRENT_USER;
 use wallpaper::Wallpaper;
 use windows::{core::HSTRING, Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID};
 
@@ -163,15 +164,17 @@ async fn open_app(app: AppHandle) -> Answer<()> {
     placement::center(&window, &widget, APP).map_err(text)
 }
 
-/// Opens the game on the screen it was asked for.
+/// Opens a game on the screen it was asked for, or the one whose turn it is.
 #[tauri::command]
-async fn open_play(app: AppHandle, window: WebviewWindow) -> Answer<()> {
+async fn open_play(app: AppHandle, window: WebviewWindow, game: Option<String>) -> Answer<()> {
     if let Some(play) = app.get_webview_window("play") {
         // With a result on screen this starts the next round.
-        app.emit("play-asked", ()).map_err(text)?;
+        app.emit("play-asked", game).map_err(text)?;
         return bring_forward(&play);
     }
-    let play = self::window(&app, "play", "play.html").skip_taskbar(true).build().map_err(text)?;
+    let game = game.filter(|game| game.chars().all(|letter| letter.is_ascii_lowercase()));
+    let page = game.map_or("play.html".into(), |game| format!("play.html?game={game}"));
+    let play = self::window(&app, "play", &page).skip_taskbar(true).build().map_err(text)?;
     placement::center(&play, &window, (500.0, 500.0)).map_err(text)
 }
 
@@ -193,8 +196,8 @@ async fn remind(app: AppHandle) -> Answer<()> {
 }
 
 #[tauri::command]
-fn peek(window: WebviewWindow, spot: f64, risen: bool) -> Answer<()> {
-    reminder::place(&window, spot, risen).map_err(text)?;
+fn peek(window: WebviewWindow, spot: f64, bubble: f64) -> Answer<()> {
+    reminder::place(&window, spot, bubble).map_err(text)?;
     window.show().map_err(text)
 }
 
@@ -270,9 +273,21 @@ fn starts_with_windows(app: AppHandle) -> Answer<bool> {
 }
 
 #[tauri::command]
-fn set_start_with_windows(app: AppHandle, on: bool) -> Answer<()> {
+fn set_start_with_windows(app: AppHandle, dials: State<Dials>, on: bool) -> Answer<()> {
     let launch = app.autolaunch();
-    if on { launch.enable() } else { launch.disable() }.map_err(text)
+    if on { launch.enable() } else { launch.disable() }.map_err(text)?;
+    let mut place = dials.place.lock().map_err(text)?;
+    place.stay_off = !on;
+    storage::save_place(&dials.data, *place).map_err(text)
+}
+
+/// Uninstalling an older version takes Dials out of the programs that start with Windows,
+/// so a new version has to put it back. Turned off in Task Manager, it stays off.
+fn left_out_of_windows(name: &str) -> bool {
+    const HOME: &str = r"Software\Microsoft\Windows\CurrentVersion";
+    let read = |key: &str| CURRENT_USER.open(format!(r"{HOME}\{key}")).and_then(|key| key.get_value(name));
+    let turned_off = read(r"Explorer\StartupApproved\Run").is_ok_and(|value| value.first().is_some_and(|state| state % 2 == 1));
+    read("Run").is_err() && !turned_off
 }
 
 // ---------- the weekly report ----------
@@ -339,12 +354,13 @@ fn main() {
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             let place = storage::load_place(&data);
-            // The very first start. A development copy must not put itself into Windows.
             if place.is_none() {
                 storage::save_place(&data, Place::default())?;
-                if !cfg!(debug_assertions) {
-                    let _ = app.autolaunch().enable();
-                }
+            }
+            // A development copy must not put itself into Windows.
+            let stay_off = place.is_some_and(|place| place.stay_off);
+            if !cfg!(debug_assertions) && !stay_off && left_out_of_windows(&app.package_info().name) {
+                let _ = app.autolaunch().enable();
             }
             app.manage(Dials {
                 data,
@@ -354,6 +370,7 @@ fn main() {
             });
             if let Some(widget) = app.get_webview_window("widget") {
                 placement::keep_behind(&widget)?;
+                placement::end_if_stuck(&widget)?;
             }
             watch_desktop(app.handle().clone());
             Ok(())

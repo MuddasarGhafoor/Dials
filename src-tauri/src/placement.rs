@@ -1,17 +1,18 @@
 //! Keeps the widget on the desktop, and sizes the other windows.
 
-use std::error::Error;
+use std::{error::Error, thread, time::Duration};
 use tauri::{Monitor, WebviewWindow};
 use windows::{
     core::w,
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn},
+        System::Threading::{GetCurrentProcess, TerminateProcess},
         UI::{
             Shell::{DefSubclassProc, SetWindowSubclass},
             WindowsAndMessaging::{
-                FindWindowW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, GWL_EXSTYLE,
-                HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, WINDOWPOS, WM_WINDOWPOSCHANGING,
+                FindWindowW, GetWindowLongPtrW, IsHungAppWindow, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT,
+                GWL_EXSTYLE, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOZORDER, WINDOWPOS, WM_WINDOWPOSCHANGING,
                 WS_EX_TOOLWINDOW,
             },
         },
@@ -21,6 +22,8 @@ use windows::{
 /// Logical pixels, before display scaling. The size is also in `tauri.conf.json`.
 const WIDGET: (f64, f64) = (156.0, 62.0);
 const EDGE: f64 = 16.0;
+/// Seconds that Dials may be stuck, on top of the five after which Windows calls it that.
+const STUCK: u32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Area {
@@ -78,6 +81,25 @@ unsafe extern "system" fn stay_behind(
 pub fn keep_behind(window: &WebviewWindow) -> tauri::Result<()> {
     // SAFETY: the handle belongs to a live window of this thread, and the function lives as long as the program.
     let _ = unsafe { SetWindowSubclass(window.hwnd()?, Some(stay_behind), 1, 0) };
+    Ok(())
+}
+
+/// The desktop owns the widget, so Windows waits for it: a stuck Dials would freeze the whole desktop.
+/// Ends the program before that lasts. Rounds are saved the moment they end, so none are lost.
+pub fn end_if_stuck(window: &WebviewWindow) -> tauri::Result<()> {
+    // Asked for now, because asking later needs the main thread, which is the one that may be stuck.
+    let handle = window.hwnd()?.0 as isize;
+    thread::spawn(move || {
+        let mut seconds = 0;
+        while seconds < STUCK {
+            thread::sleep(Duration::from_secs(1));
+            // SAFETY: only asks Windows about a window, which may be gone.
+            let stuck = unsafe { IsHungAppWindow(HWND(handle as *mut _)) }.as_bool();
+            seconds = if stuck { seconds + 1 } else { 0 };
+        }
+        // SAFETY: ends this process only. A normal exit would wait for the main thread.
+        let _ = unsafe { TerminateProcess(GetCurrentProcess(), 1) };
+    });
     Ok(())
 }
 

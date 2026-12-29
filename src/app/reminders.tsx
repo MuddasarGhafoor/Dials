@@ -1,11 +1,16 @@
 import { Plus, X } from "lucide-react"
 import type { PageProps } from "@/app/app"
 import { Page } from "@/app/page"
+import { Choice } from "@/components/choice"
+import { GameIcon } from "@/components/game-icon"
 import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import { type Game, GAME_LIST, GAMES } from "@/lib/games"
 import { remind } from "@/lib/native"
-import { type Game, GAMES, INTERVALS, startOfDay, timeOn } from "@/lib/plan"
-import { timeText, weekday } from "@/lib/words"
+import { dayKey, INTERVALS, isPaused, startOfDay, timeOn } from "@/lib/plan"
+import { cn } from "@/lib/utils"
+import { timeText, weekday, weekdayShort } from "@/lib/words"
 
 /** Every half hour of a day, from 5 in the morning on. */
 const HALF_HOURS = Array.from(
@@ -14,21 +19,18 @@ const HALF_HOURS = Array.from(
 )
 /** Monday first. */
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
-const OFF = "off"
-const EVERY = Object.fromEntries(
-  INTERVALS.map((minutes) => [
-    String(minutes),
-    !minutes ? "Never" : minutes < 60 ? `Every ${minutes} minutes` : minutes === 60 ? "Every hour" : `Every ${minutes / 60} hours`,
-  ]),
-)
-const CHOICES: Record<string, string> = { ...GAMES, [OFF]: "Day off" }
+const EVERY = INTERVALS.map((minutes): [string, string] => [
+  String(minutes),
+  !minutes ? "Never" : minutes < 60 ? `Every ${minutes} minutes` : minutes === 60 ? "Every hour" : `Every ${minutes / 60} hours`,
+])
 
 export function Reminders({ settings, now, change }: PageProps) {
-  const { days, every, times } = settings
-  const nameOf = (day: number) => weekday(new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + day))
+  const { days, every, off, times } = settings
+  const paused = isPaused(settings, now)
+  const dateOf = (day: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + day)
   const text = (time: string) => timeText(timeOn(startOfDay(now), time))
-  const setDay = (day: number, choice: string) =>
-    change({ days: days.map((game, index) => (index === day ? (choice === OFF ? null : (choice as Game)) : game)) })
+  const setGame = (game: Game, on: boolean) => change({ off: on ? off.filter((other) => other !== game) : [...off, game] })
+  const lastOne = off.length === GAME_LIST.length - 1
 
   return (
     <Page title="Reminders">
@@ -40,20 +42,14 @@ export function Reminders({ settings, now, change }: PageProps) {
               <Button variant="secondary" onClick={() => void remind()} className="h-8.5 rounded-full px-3.5">
                 Show me
               </Button>
-              <Select value={String(every)} onValueChange={(choice) => change({ every: Number(choice) })} items={EVERY}>
-                <SelectTrigger aria-label="Remind me" className="w-44 rounded-full pl-3.5">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false} align="end" className="rounded-xl backdrop-blur-xl">
-                  <SelectGroup>
-                    {INTERVALS.map((minutes) => (
-                      <SelectItem key={minutes} value={String(minutes)}>
-                        {EVERY[minutes]}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              <Button
+                variant="secondary"
+                onClick={() => change({ paused: paused ? null : dayKey(now) })}
+                className={cn("h-8.5 rounded-full px-3.5", paused && "bg-primary text-primary-foreground hover:bg-primary/85")}
+              >
+                {paused ? "Paused for today" : "Pause for today"}
+              </Button>
+              <Choice label="Remind me" value={String(every)} options={EVERY} onChange={(choice) => change({ every: Number(choice) })} className="w-44" />
             </div>
           </div>
           <div className="flex min-h-15 items-center justify-between gap-6 px-5 py-3">
@@ -93,26 +89,52 @@ export function Reminders({ settings, now, change }: PageProps) {
           </div>
         </div>
 
-        <div className="flex flex-1 flex-col card">
-          {WEEK.map((day) => (
-            <div key={day} className="flex flex-1 items-center justify-between border-b px-5 last:border-0">
-              <span className="font-medium">{nameOf(day)}</span>
-              <Select value={days[day] ?? OFF} onValueChange={(choice) => setDay(day, String(choice))} items={CHOICES}>
-                <SelectTrigger aria-label={nameOf(day)} className="w-32 rounded-full pl-3.5">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false} align="end" className="rounded-xl backdrop-blur-xl">
-                  <SelectGroup>
-                    {Object.entries(CHOICES).map(([value, name]) => (
-                      <SelectItem key={value} value={value}>
-                        {name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-          ))}
+        <div className="flex h-15 shrink-0 items-center justify-between px-5 card">
+          <span className="font-medium">Play on</span>
+          <div className="flex gap-1.5">
+            {WEEK.map((day) => (
+              <button
+                key={day}
+                type="button"
+                aria-label={weekday(dateOf(day))}
+                aria-pressed={days[day]}
+                onClick={() => change({ days: days.map((on, index) => (index === day ? !on : on)) })}
+                className={cn(
+                  "h-8.5 w-13 rounded-full font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  days[day] ? "bg-primary text-primary-foreground" : "bg-secondary",
+                )}
+              >
+                {weekdayShort(dateOf(day))}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col px-5 pt-4 pb-2 card">
+          <span className="font-medium">Games that take turns</span>
+          <div className="grid flex-1 grid-cols-3 gap-x-8">
+            {GAME_LIST.map((game) => {
+              const on = !off.includes(game)
+              return (
+                <label key={game} title={GAMES[game].rule} className="flex items-center gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-mark">
+                    <GameIcon game={game} className="size-5" />
+                  </span>
+                  <span className="grid flex-1 leading-snug">
+                    <span className="font-medium">{GAMES[game].name}</span>
+                    <span className="text-[13px] text-muted-foreground">{GAMES[game].kind === "puzzle" ? "Puzzle" : "Quick"}</span>
+                  </span>
+                  <Switch
+                    aria-label={GAMES[game].name}
+                    checked={on}
+                    disabled={on && lastOne}
+                    onCheckedChange={(on) => setGame(game, on)}
+                    className="data-checked:bg-good"
+                  />
+                </label>
+              )
+            })}
+          </div>
         </div>
       </div>
     </Page>

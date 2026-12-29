@@ -1,23 +1,25 @@
-import { Flame, Play as PlayIcon, Trophy } from "lucide-react"
+import { Check, Flame, Play as PlayIcon, Trophy } from "lucide-react"
 import type { PageProps } from "@/app/app"
 import { Page } from "@/app/page"
-import { PaceChart } from "@/app/pace-chart"
+import { GameIcon } from "@/components/game-icon"
 import { GoalRing } from "@/components/goal-ring"
 import { LevelPicker } from "@/components/level-picker"
 import { RestingDial } from "@/components/resting-dial"
 import { Button } from "@/components/ui/button"
-import { range } from "@/lib/game"
+import { alike, type Game, GAME_LIST, GAMES, levelOf } from "@/lib/games"
 import { openPlay } from "@/lib/native"
-import { streak, today } from "@/lib/plan"
-import { best, clock, plural } from "@/lib/stats"
+import { dailyOpen, nextGame, streak, today } from "@/lib/plan"
+import { range } from "@/lib/rules/rings"
+import { best, plural, score } from "@/lib/stats"
 import { timeText } from "@/lib/words"
 
 export function Today({ rounds, settings, now, change }: PageProps) {
   const { level } = settings
   const day = today(rounds, settings, now)
   const inARow = streak(rounds, settings, now)
-  const played = rounds.filter((round) => round.level === level)
-  const top = best(played)
+  const next = nextGame(rounds, settings)
+  const bestOf = (game: Game) => best(alike(rounds, game, levelOf(game, level)))
+  const top = bestOf(next)
 
   const note = !day.game
     ? "Day off"
@@ -30,13 +32,16 @@ export function Today({ rounds, settings, now, change }: PageProps) {
           : null
 
   return (
-    <Page title="Today" controls={<LevelPicker level={level} onChange={(level) => change({ level })} />}>
-      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1.35fr)_minmax(0,1fr)] gap-3">
+    <Page title="Today" controls={next === "rings" && <LevelPicker level={level} onChange={(level) => change({ level })} />}>
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1.5fr)_auto] gap-3">
         <div className="grid min-h-0 grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-3">
           <div className="grid min-h-0 place-items-center p-4 card [container-type:size]">
             <RestingDial key={level} level={level} className="w-[min(100cqw,100cqh)]">
               <div className="grid justify-items-center gap-2.5">
-                <span className="font-medium">{range(level)}</span>
+                <span className="grid">
+                  <span className="text-xl font-semibold tracking-tight">{GAMES[next].name}</span>
+                  <span>{next === "rings" ? range(level) : dailyOpen(rounds, next, now) ? "Daily puzzle" : null}</span>
+                </span>
                 <Button onClick={() => void openPlay()} className="h-9 rounded-full px-5 text-[15px] font-semibold">
                   <PlayIcon className="fill-current" />
                   Play
@@ -62,18 +67,45 @@ export function Today({ rounds, settings, now, change }: PageProps) {
                 {note && <span className="text-muted-foreground">{note}</span>}
               </div>
             </div>
-            <Fact icon={<Flame />} label="Streak" value={plural(inARow.current, "day")} note={`Longest ${inARow.longest}`} />
             <Fact
-              icon={<Trophy />}
-              label={top && !top.cleared ? "Furthest" : "Best time"}
-              value={!top ? "None yet" : top.cleared ? clock(top.ms) : `${top.found} of ${top.level}`}
-              note={range(level)}
+              icon={<Flame />}
+              label="Streak"
+              value={plural(inARow.current, "day")}
+              note={inARow.freeUsed ? "Free day used this week" : `Longest ${inARow.longest}`}
             />
+            <Fact icon={<Trophy />} label="Best" value={top ? score(top) : "None yet"} note={GAMES[next].name} />
           </div>
         </div>
-        <div className="flex min-h-0 flex-col px-5 pt-4 pb-3 card">
-          <span className="text-muted-foreground">Numbers found per minute</span>
-          <PaceChart rounds={played} />
+
+        <div className="grid grid-cols-9 gap-1 p-2 card">
+          {GAME_LIST.map((game) => {
+            const isPuzzle = GAMES[game].kind === "puzzle"
+            const isOpen = dailyOpen(rounds, game, now)
+            const top = bestOf(game)
+            return (
+              <button
+                key={game}
+                type="button"
+                title={GAMES[game].rule}
+                onClick={() => void openPlay(game)}
+                className="grid justify-items-center gap-1 rounded-xl py-3 outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="relative grid size-11 place-items-center rounded-full bg-secondary text-mark">
+                  <GameIcon game={game} className="size-5.5" />
+                  {isPuzzle && (
+                    <span
+                      title={isOpen ? "Daily puzzle" : "Daily puzzle solved"}
+                      className={`absolute -top-0.5 -right-0.5 grid size-4 place-items-center rounded-full text-white ${isOpen ? "scale-65 bg-primary" : "bg-good"}`}
+                    >
+                      {!isOpen && <Check className="size-3" strokeWidth={3.5} />}
+                    </span>
+                  )}
+                </span>
+                <span className="font-semibold">{GAMES[game].name}</span>
+                <span className="text-[13px] whitespace-nowrap text-muted-foreground">{top ? score(top) : "New"}</span>
+              </button>
+            )
+          })}
         </div>
       </div>
     </Page>

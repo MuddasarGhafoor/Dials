@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import type { Round } from "../src/lib/game.ts"
-import { average, best, clock, dayPart, isBetter, pace, paceByDayPart } from "../src/lib/stats.ts"
+import type { Round } from "../src/lib/games.ts"
+import { average, averageText, best, byDayPart, charted, clock, dayPart, isBetter, pace, score } from "../src/lib/stats.ts"
 
 const round = (change: Partial<Round>): Round => ({
   game: "rings",
@@ -37,19 +37,39 @@ test("hours fall in the right part of the day", () => {
   assert.deepEqual(names, [3, 3, 0, 0, 1, 1, 2, 2, 3, 3])
 })
 
-test("pace by part of day averages only that part", () => {
-  const parts = paceByDayPart([
-    round({ ms: 50_000 }),
-    round({ ms: 75_000 }),
-    round({ at: new Date(2026, 11, 27, 2).getTime(), ms: 60_000 }),
-  ])
-  assert.deepEqual(parts, [
-    { rounds: 2, pace: 25 },
-    { rounds: 0, pace: 0 },
-    { rounds: 0, pace: 0 },
-    { rounds: 1, pace: 25 },
-  ])
+test("parts of the day are compared with the average of the same game", () => {
+  const night = new Date(2026, 11, 27, 2).getTime()
+  const rounds = [
+    round({ game: "echo", level: 1, found: 6, cleared: false }),
+    round({ game: "echo", level: 1, found: 2, cleared: false, at: night }),
+    round({ game: "path", level: 1, found: 1, ms: 30_000 }),
+    round({ game: "path", level: 1, found: 1, ms: 60_000, at: night }),
+  ]
+  const parts = byDayPart(rounds, rounds)
+  assert.deepEqual(parts.map(({ rounds }) => rounds), [2, 0, 0, 2])
+  assert.equal(Math.round(parts[0]!.index), 142, "150 in Echo and 133 in Path")
+  assert.equal(Math.round(parts[3]!.index), 58, "50 in Echo and 67 in Path")
+  assert.equal(parts[1]!.index, 0)
+  assert.equal(byDayPart([round({ found: 0, cleared: false })], [round({ found: 0, cleared: false })])[0]!.index, 100)
   assert.equal(average([]), 0)
+})
+
+test("a score is a time once everything is done, else how far it got", () => {
+  assert.equal(score(round({ ms: 41_230 })), "41.2 s")
+  assert.equal(score(round({ found: 18, cleared: false })), "18 of 25")
+  assert.equal(score(round({ game: "follow", level: 1, found: 1, cleared: false })), "1 dot")
+  assert.equal(score(round({ game: "sums", level: 1, found: 9, cleared: false })), "9 solved")
+  assert.equal(score(round({ game: "path", level: 1, found: 1, ms: 65_000 })), "1:05.0")
+})
+
+test("charts and averages follow what a game is about", () => {
+  assert.equal(charted(round({ ms: 50_000 })), 30)
+  assert.equal(charted(round({ game: "stars", ms: 42_000 })), 42)
+  assert.equal(charted(round({ game: "ink", found: 38, cleared: false })), 38)
+  assert.equal(averageText("rings", [round({ ms: 50_000 })]), "30")
+  assert.equal(averageText("stars", [round({ game: "stars", ms: 40_000 }), round({ game: "stars", ms: 50_000 })]), "45.0 s")
+  assert.equal(averageText("ink", [38, 41].map((found) => round({ game: "ink", found, cleared: false }))), "39.5")
+  assert.equal(averageText("ink", []), "-")
 })
 
 test("times read naturally, also when rounding reaches a full minute", () => {

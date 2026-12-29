@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { LEVELS, PLAY_HUB, RIM, makeRings, nextLevel, pick, position, ringCount, scatter } from "../src/lib/game.ts"
+import { LEVELS, PLAY_HUB, RIM, makeRings, nextLevel, pick, position, ringCount, scatter } from "../src/lib/rules/rings.ts"
 
 /** The disc's radius in pixels on a normal screen while playing. */
 const RADIUS = 320

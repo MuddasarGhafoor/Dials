@@ -1,9 +1,9 @@
 // Everything the pages ask of the Windows side, see `src-tauri/src/main.rs`.
 
 import { invoke } from "@tauri-apps/api/core"
-import { listen } from "@tauri-apps/api/event"
+import { emit, listen } from "@tauri-apps/api/event"
 import { getCurrentWindow } from "@tauri-apps/api/window"
-import type { Round } from "./game.ts"
+import { type Game, isGame, type Round } from "./games.ts"
 import { readSettings, type Settings } from "./plan.ts"
 
 export interface Wallpaper {
@@ -16,7 +16,8 @@ export interface Wallpaper {
   color: [number, number, number]
 }
 
-export const loadRounds = () => invoke<Round[]>("load_rounds")
+/** Leaves out games of a newer version. */
+export const loadRounds = async () => (await invoke<Round[]>("load_rounds")).filter((round) => isGame(round.game))
 export const saveRound = (round: Round) => invoke<void>("save_round", { round })
 export const clearRounds = () => invoke<void>("clear_rounds")
 export const loadSettings = async () => readSettings(await invoke<unknown>("load_settings"))
@@ -29,14 +30,16 @@ export const setWidgetHidden = (hidden: boolean) => invoke<void>("set_widget_hid
 export const rememberPlace = () => invoke<void>("remember_place")
 
 export const openApp = () => invoke<void>("open_app")
-/** Opens the game window, or starts the next round when it already shows a result. */
-export const openPlay = () => invoke<void>("open_play")
+/** Opens the game window with a game, or with the one whose turn it is. */
+export const openPlay = (game?: Game) => invoke<void>("open_play", { game })
 export const showPlay = (side: number) => invoke<void>("show_play", { side })
 
 /** Shows the reminder on the taskbar once. */
 export const remind = () => invoke<void>("remind")
-/** Puts the reminder's window part of the way across the taskbar. */
-export const peek = (spot: number, risen: boolean) => invoke<void>("peek", { spot, risen })
+/** Puts the reminder's window part of the way across the taskbar, with room for a bubble this wide once it is up. */
+export const peek = (spot: number, bubble: number) => invoke<void>("peek", { spot, bubble })
+/** Asks for the reminder again in a while. */
+export const remindLater = () => emit("remind-later")
 /** Whether someone is here, busy with a round or something in full screen, or away. */
 export const attention = () => invoke<"here" | "busy" | "away">("attention")
 
@@ -52,11 +55,11 @@ export const setStartWithWindows = (on: boolean) => invoke<void>("set_start_with
 export const saveReport = (name: string) => invoke<string>("save_report", { name })
 export const showReport = () => invoke<void>("show_report")
 
-type Change = "rounds-changed" | "settings-changed" | "widget-changed" | "wallpaper-changed" | "play-asked"
+type Change = "rounds-changed" | "settings-changed" | "widget-changed" | "wallpaper-changed" | "play-asked" | "remind-later"
 
 /** Runs something on every change, until the returned function is called. */
-export function onChange(change: Change, run: () => void): () => void {
-  const listening = listen(change, run)
+export function onChange(change: Change, run: (detail: unknown) => void): () => void {
+  const listening = listen(change, ({ payload }) => run(payload))
   return () => void listening.then((stop) => stop())
 }
 

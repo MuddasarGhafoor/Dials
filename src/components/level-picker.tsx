@@ -1,5 +1,5 @@
 import { Segmented } from "@/components/segmented"
-import { LEVELS, type Level, range } from "@/lib/game"
+import { LEVELS, type Level, range } from "@/lib/rules/rings"
 
 export function LevelPicker({ level, onChange }: { level: Level; onChange: (level: Level) => void }) {
   return (

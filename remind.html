@@ -10,18 +10,19 @@
       id="bubble"
       role="status"
       style="transform: scale(0)"
-      class="absolute bottom-[53px] left-1/2 origin-[50%_calc(100%+6px)] rounded-[13px] bg-background px-3 py-1.5 font-semibold whitespace-nowrap shadow-[0_3px_10px_rgb(0_0_0/22%)] after:absolute after:-bottom-1 after:left-[calc(50%-6px)] after:-z-10 after:size-3 after:rotate-45 after:rounded-[3px] after:bg-background"
+      class="absolute bottom-[53px] left-1/2 origin-[50%_calc(100%+6px)] flex items-center gap-2 rounded-[13px] bg-background py-1 pr-1 pl-3 font-semibold whitespace-nowrap shadow-[0_3px_10px_rgb(0_0_0/22%)] after:absolute after:-bottom-1 after:left-[calc(50%-6px)] after:-z-10 after:size-3 after:rotate-45 after:rounded-[3px] after:bg-background"
     >
       <span></span>
+      <button id="later" type="button" title="In 10 minutes" class="h-6 rounded-[9px] bg-secondary px-2 text-[13px] font-medium hover:bg-input">Later</button>
     </div>
-    <!-- 190 by 104, as in `src-tauri/src/reminder.rs`. Below y = 0 is the taskbar. -->
-    <svg viewBox="-95 -96 190 104" class="absolute inset-0 size-full" aria-hidden="true">
+    <!-- 250 by 104, as in `src-tauri/src/reminder.rs`. Below y = 0 is the taskbar. -->
+    <svg viewBox="-125 -96 250 104" class="pointer-events-none absolute inset-0 size-full" aria-hidden="true">
       <defs>
         <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="#3b93ff" />
           <stop offset="1" stop-color="#0560ee" />
         </linearGradient>
-        <clipPath id="edge"><rect x="-95" y="-96" width="190" height="96" /></clipPath>
+        <clipPath id="edge"><rect x="-125" y="-96" width="250" height="96" /></clipPath>
       </defs>
       <g clip-path="url(#edge)">
         <g id="body" transform="translate(0 40)" fill="none" stroke="#fff" stroke-linecap="round">
